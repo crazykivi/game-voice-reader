@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"path/filepath"
 	"sync"
 
@@ -79,7 +80,7 @@ func (s *Supertonic) Synthesize(text string, speakerID int) (Audio, error) {
 	if err := validateSpeakerID(speakerID); err != nil {
 		return Audio{}, err
 	}
-	if text == "" {
+	if strings.TrimSpace(text) == "" {
 		return Audio{}, errors.New("text must not be empty")
 	}
 
