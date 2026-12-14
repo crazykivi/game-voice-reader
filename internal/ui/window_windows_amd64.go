@@ -119,21 +119,21 @@ type windowClass struct {
 }
 
 type trayIconData struct {
-	Size           uint32
-	Window         uintptr
-	ID             uint32
-	Flags          uint32
+	Size            uint32
+	Window          uintptr
+	ID              uint32
+	Flags           uint32
 	CallbackMessage uint32
-	Icon           uintptr
-	Tip            [128]uint16
-	State          uint32
-	StateMask      uint32
-	Info           [256]uint16
-	TimeoutVersion uint32
-	InfoTitle      [64]uint16
-	InfoFlags      uint32
-	GUID           [16]byte
-	BalloonIcon    uintptr
+	Icon            uintptr
+	Tip             [128]uint16
+	State           uint32
+	StateMask       uint32
+	Info            [256]uint16
+	TimeoutVersion  uint32
+	InfoTitle       [64]uint16
+	InfoFlags       uint32
+	GUID            [16]byte
+	BalloonIcon     uintptr
 }
 
 type windowState struct {
