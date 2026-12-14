@@ -1,6 +1,7 @@
 from __future__ import annotations
-import asyncio, threading, time
+import asyncio, sys, threading, time
 from collections import deque
+from pathlib import Path
 import mss, numpy as np, torch
 from PIL import Image, ImageOps
 from .audio import AudioMixer
@@ -41,7 +42,8 @@ def load_model(config):
     torch.set_num_threads(6)
     try: torch.set_num_interop_threads(1)
     except RuntimeError: pass
-    model_root = config.root / "models" / "silero"
+    bundle_root = Path(getattr(sys, "_MEIPASS", config.root))
+    model_root = bundle_root / "models" / "silero"
     required = (
         model_root / "hubconf.py",
         model_root / "models.yml",
