@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ebitengine/oto/v3"
 	"github.com/crazykivi/game-voice-reader/internal/tts"
+	"github.com/ebitengine/oto/v3"
 )
 
 const DefaultSampleRate = 48000
