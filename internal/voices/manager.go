@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"unicode"
@@ -42,22 +41,6 @@ func DefaultConfig() Config {
 		CharacterVoices: make(map[string]int),
 		NPCVoicePool:    []int{0, 1, 2, 4, 6, 7, 8, 9},
 	}
-}
-
-func ConfigPath() (string, error) {
-	root, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve user config directory: %w", err)
-	}
-	return filepath.Join(root, "Game Voice Reader", "settings.json"), nil
-}
-
-func LoadDefault() (*Manager, error) {
-	path, err := ConfigPath()
-	if err != nil {
-		return nil, err
-	}
-	return Load(path)
 }
 
 func Load(path string) (*Manager, error) {
