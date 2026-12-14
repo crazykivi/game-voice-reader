@@ -24,6 +24,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Download Go modules
+        run: go mod download
+
       - name: Check formatting
         run: |
           files="$(gofmt -l .)"
@@ -69,7 +72,7 @@ jobs:
           set -euo pipefail
           go mod download
 
-          module_cache="$(go env GOMODCACHE)"
+          module_cache="$(cygpath -u "$(go env GOMODCACHE)")"
           dll_dir="$module_cache/github.com/k2-fsa/sherpa-onnx-go-windows/v2@v2.0.4/lib/x86_64-pc-windows-gnu"
           test -d "$dll_dir"
 
