@@ -51,25 +51,25 @@ type sampleResult struct {
 }
 
 type voiceAuditionSample struct {
-	Text          string  `json:"text"`
-	SynthesisMS   float64 `json:"synthesis_ms"`
-	AudioSeconds  float64 `json:"audio_seconds"`
-	RTF           float64 `json:"rtf"`
-	AudioFile     string  `json:"audio_file"`
+	Text	string	`json:"text"`
+	SynthesisMS	float64	`json:"synthesis_ms"`
+	AudioSeconds	float64	`json:"audio_seconds"`
+	RTF	float64	`json:"rtf"`
+	AudioFile	string	`json:"audio_file"`
 }
 
 type voiceAuditionSpeaker struct {
-	SpeakerID int                   `json:"speaker_id"`
-	Samples   []voiceAuditionSample `json:"samples"`
+	SpeakerID	int	`json:"speaker_id"`
+	Samples	[]voiceAuditionSample	`json:"samples"`
 }
 
 type voiceAuditionReport struct {
-	GeneratedAt string                `json:"generated_at"`
-	Model       string                `json:"model"`
-	Language    string                `json:"language"`
-	Threads     int                   `json:"threads"`
-	NumSteps    int                   `json:"num_steps"`
-	Speakers    []voiceAuditionSpeaker `json:"speakers"`
+	GeneratedAt	string	`json:"generated_at"`
+	Model	string	`json:"model"`
+	Language	string	`json:"language"`
+	Threads	int	`json:"threads"`
+	NumSteps	int	`json:"num_steps"`
+	Speakers	[]voiceAuditionSpeaker	`json:"speakers"`
 }
 
 type benchmarkReport struct {
