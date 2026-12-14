@@ -2,10 +2,12 @@ from __future__ import annotations
 import threading, time
 from dataclasses import dataclass
 import numpy as np
+from .subtitles import normalize_text
 
 @dataclass
 class Track:
     character: str
+    key: str
     samples: np.ndarray
     position: int = 0
     started_at: float = 0.0
@@ -39,6 +41,12 @@ class AudioMixer:
                 start = track.position; outdata[:chunk, 0] += track.samples[start:start + chunk] * gain; track.position += chunk
             np.clip(outdata, -0.95, 0.95, out=outdata)
             self.tracks = [track for track in self.tracks if track.position < len(track.samples)]
+    def observe(self, utterances):
+        now = time.monotonic()
+        visible = {normalize_text(item.character + " " + item.text) for item in utterances}
+        with self.lock:
+            for track in self.tracks:
+                if track.key in visible: track.last_seen_at = now
     def can_start(self, character):
         now = time.monotonic()
         with self.lock:
@@ -47,13 +55,14 @@ class AudioMixer:
             if len(self.tracks) >= self.max_voices or any(t.character.casefold() == character.casefold() for t in self.tracks): return False
             first = self.tracks[0]
             return now - first.started_at >= self.min_stagger and first.position / max(1, len(first.samples)) >= self.overlap_ratio
-    def add(self, character, samples, generation):
+    def add(self, character, key, samples, generation):
         with self.lock:
             if self.paused or generation != self.generation or len(self.tracks) >= self.max_voices: return False
-            now = time.monotonic(); self.tracks.append(Track(character, np.asarray(samples, dtype=np.float32), 0, now, now)); return True
+            now = time.monotonic()
+            self.tracks.append(Track(character, key, np.asarray(samples, dtype=np.float32), 0, now, now))
+            return True
     def pause(self):
-        with self.lock:
-            self.paused = True; self.generation += 1; self.tracks.clear(); return self.generation
+        with self.lock: self.paused = True; self.generation += 1; self.tracks.clear(); return self.generation
     def resume(self):
         with self.lock: self.paused = False; self.generation += 1; return self.generation
     def stop(self):

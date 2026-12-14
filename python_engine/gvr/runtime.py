@@ -38,6 +38,7 @@ class SpeechRuntime:
         with self.lock:
             for item in utterances: self.latest_seen[normalize_text(item.character + " " + item.text)] = now
             self.latest_seen = {key: seen for key, seen in self.latest_seen.items() if now - seen < 5}
+        self.mixer.observe(utterances)
     def _is_fresh(self, job):
         if job.generation != self.mixer.generation or self.mixer.paused or time.monotonic() - job.created_at > 3: return False
         with self.lock: return time.monotonic() - self.latest_seen.get(job.key, 0) < 1.8
@@ -65,12 +66,13 @@ class SpeechRuntime:
     def _scheduler_worker(self):
         pending = []
         while not self.stop_event.is_set():
-            try: self.ready.put_nowait(None) if False else None; pending.append(self.ready.get(timeout=0.05)); self.ready.task_done()
+            try:
+                pending.append(self.ready.get(timeout=0.05)); self.ready.task_done()
             except queue.Empty: pass
             pending = [(job, audio) for job, audio in pending if self._is_fresh(job)]
             for index, (job, audio) in enumerate(pending):
                 if self.mixer.can_start(job.utterance.character):
-                    if self.mixer.add(job.utterance.character, audio, job.generation): pending.pop(index)
+                    if self.mixer.add(job.utterance.character, job.key, audio, job.generation): pending.pop(index)
                     break
             time.sleep(0.01)
     @staticmethod
