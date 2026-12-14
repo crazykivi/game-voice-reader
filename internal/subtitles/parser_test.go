@@ -84,3 +84,15 @@ func TestTrackerDropsMissingPendingLine(t *testing.T) {
 		t.Fatalf("line confirmed without consecutive observations: %#v", got)
 	}
 }
+
+func TestTrackerCountsDuplicateTextOnlyOncePerFrame(t *testing.T) {
+	tracker := NewTracker()
+	line := Utterance{Character: "Lucia", Text: "Same line appears twice"}
+
+	if got := tracker.Observe([]Utterance{line, line}); len(got) != 0 {
+		t.Fatalf("one frame confirmed duplicate text: %#v", got)
+	}
+	if got := tracker.Observe([]Utterance{line}); len(got) != 1 {
+		t.Fatalf("second frame should confirm one utterance, got %#v", got)
+	}
+}
