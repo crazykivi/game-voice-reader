@@ -23,39 +23,75 @@ try {
     Write-Host "Downloading $modelName..."
     Invoke-WebRequest -Uri $modelUrl -OutFile $archivePath
 
-    $bzip2Command = Get-Command bzip2.exe -ErrorAction SilentlyContinue
-    $bzip2Path = if ($bzip2Command) { $bzip2Command.Source } else { $null }
+    $sevenZipCommand = Get-Command 7z.exe -ErrorAction SilentlyContinue
+    if (-not $sevenZipCommand) {
+        $sevenZipCommand = Get-Command 7zz.exe -ErrorAction SilentlyContinue
+    }
 
-    if (-not $bzip2Path) {
+    $sevenZipPath = if ($sevenZipCommand) { $sevenZipCommand.Source } else { $null }
+
+    if (-not $sevenZipPath) {
         $candidatePaths = @(
-            (Join-Path $env:ProgramFiles "Git\usr\bin\bzip2.exe"),
-            (Join-Path $env:LOCALAPPDATA "Programs\Git\usr\bin\bzip2.exe"),
-            "C:\msys64\usr\bin\bzip2.exe",
-            "C:\mingw64\bin\bzip2.exe"
+            (Join-Path $env:ProgramFiles "7-Zip\7z.exe"),
+            (Join-Path ${env:ProgramFiles(x86)} "7-Zip\7z.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\7-Zip\7z.exe")
         )
 
         foreach ($candidatePath in $candidatePaths) {
             if (Test-Path $candidatePath) {
-                $bzip2Path = $candidatePath
+                $sevenZipPath = $candidatePath
                 break
             }
         }
     }
 
-    if (-not $bzip2Path) {
-        throw "bzip2.exe was not found. Install it with MSYS2 (pacman -S bzip2) or Git for Windows, then run this script again."
-    }
+    if ($sevenZipPath) {
+        Write-Host "Extracting archive with 7-Zip..."
+        & $sevenZipPath x $archivePath "-o$tempPath" -y
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tarPath)) {
+            throw "Failed to decompress model archive with 7-Zip (exit code: $LASTEXITCODE)."
+        }
 
-    Write-Host "Decompressing archive..."
-    & $bzip2Path -dkf $archivePath
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tarPath)) {
-        throw "Failed to decompress model archive (bzip2 exit code: $LASTEXITCODE)."
+        & $sevenZipPath x $tarPath "-o$tempPath" -y
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract model files with 7-Zip (exit code: $LASTEXITCODE)."
+        }
     }
+    else {
+        $bzip2Command = Get-Command bzip2.exe -ErrorAction SilentlyContinue
+        $bzip2Path = if ($bzip2Command) { $bzip2Command.Source } else { $null }
 
-    Write-Host "Extracting model files..."
-    & tar.exe -xf $tarPath -C $tempPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to extract model archive (tar exit code: $LASTEXITCODE)."
+        if (-not $bzip2Path) {
+            $candidatePaths = @(
+                (Join-Path $env:ProgramFiles "Git\usr\bin\bzip2.exe"),
+                (Join-Path $env:LOCALAPPDATA "Programs\Git\usr\bin\bzip2.exe"),
+                "C:\msys64\usr\bin\bzip2.exe",
+                "C:\mingw64\bin\bzip2.exe"
+            )
+
+            foreach ($candidatePath in $candidatePaths) {
+                if (Test-Path $candidatePath) {
+                    $bzip2Path = $candidatePath
+                    break
+                }
+            }
+        }
+
+        if (-not $bzip2Path) {
+            throw "Neither 7-Zip nor bzip2.exe was found. Install 7-Zip or bzip2, then run this script again."
+        }
+
+        Write-Host "Decompressing archive with bzip2..."
+        & $bzip2Path -dkf $archivePath
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tarPath)) {
+            throw "Failed to decompress model archive (bzip2 exit code: $LASTEXITCODE)."
+        }
+
+        Write-Host "Extracting model files with tar..."
+        & tar.exe -xf $tarPath -C $tempPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract model archive (tar exit code: $LASTEXITCODE)."
+        }
     }
 
     $extractedPath = Join-Path $tempPath $modelName
