@@ -47,6 +47,8 @@ var (
 	selectorSetLayered = selectorUser32.NewProc("SetLayeredWindowAttributes")
 	selectorSetCapture = selectorUser32.NewProc("SetCapture")
 	selectorReleaseCapture = selectorUser32.NewProc("ReleaseCapture")
+	selectorSetFocus = selectorUser32.NewProc("SetFocus")
+	selectorSetForeground = selectorUser32.NewProc("SetForegroundWindow")
 	selectorGetCursorPos = selectorUser32.NewProc("GetCursorPos")
 	selectorScreenToClient = selectorUser32.NewProc("ScreenToClient")
 	selectorGetDC = selectorUser32.NewProc("GetDC")
@@ -138,6 +140,8 @@ func SelectRegion() (appsettings.Region, error) {
 	if hwnd == 0 { activeSelector=nil; return appsettings.Region{}, fmt.Errorf("create selection overlay: %v",callErr) }
 	state.window = hwnd
 	selectorSetLayered.Call(hwnd, 0, 150, selectorLWAAlpha)
+	selectorSetForeground.Call(hwnd)
+	selectorSetFocus.Call(hwnd)
 	var msg selectorMessage
 	for !state.finished {
 		result, _, _ := selectorGetMessage.Call(uintptr(unsafe.Pointer(&msg)),0,0,0)
