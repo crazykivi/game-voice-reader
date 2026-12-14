@@ -13,9 +13,9 @@ import (
 	"github.com/crazykivi/game-voice-reader/internal/dialogue"
 	"github.com/crazykivi/game-voice-reader/internal/ocr"
 	"github.com/crazykivi/game-voice-reader/internal/pipeline"
+	"github.com/crazykivi/game-voice-reader/internal/tts"
 	"github.com/crazykivi/game-voice-reader/internal/voice"
 	"github.com/crazykivi/game-voice-reader/internal/voices"
-	"github.com/crazykivi/game-voice-reader/internal/tts"
 )
 
 type Application struct {
