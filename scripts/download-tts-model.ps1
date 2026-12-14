@@ -9,7 +9,7 @@ $modelUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/
 $targetPath = Join-Path $Destination $modelName
 
 if (Test-Path $targetPath) {
-    throw "Каталог модели уже существует: $targetPath"
+    throw "Model directory already exists: $targetPath"
 }
 
 $tempPath = Join-Path $env:TEMP ("game-voice-reader-tts-" + [guid]::NewGuid().ToString("N"))
@@ -19,13 +19,13 @@ try {
     New-Item -ItemType Directory -Path $tempPath -Force | Out-Null
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 
-    Write-Host "Скачивание $modelName..."
+    Write-Host "Downloading $modelName..."
     Invoke-WebRequest -Uri $modelUrl -OutFile $archivePath
 
-    Write-Host "Распаковка модели..."
+    Write-Host "Extracting model archive..."
     & tar.exe -xjf $archivePath -C $tempPath
     if ($LASTEXITCODE -ne 0) {
-        throw "Не удалось распаковать архив модели (tar exit code: $LASTEXITCODE)."
+        throw "Failed to extract model archive (tar exit code: $LASTEXITCODE)."
     }
 
     $extractedPath = Join-Path $tempPath $modelName
@@ -39,12 +39,12 @@ try {
         "voice.bin"
     )) {
         if (-not (Test-Path (Join-Path $extractedPath $requiredFile))) {
-            throw "В архиве отсутствует обязательный файл: $requiredFile"
+            throw "Required model file is missing from the archive: $requiredFile"
         }
     }
 
     Move-Item -Path $extractedPath -Destination $targetPath
-    Write-Host "Модель установлена: $targetPath"
+    Write-Host "Model installed: $targetPath"
 }
 finally {
     if (Test-Path $tempPath) {
