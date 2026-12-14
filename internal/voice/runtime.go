@@ -17,10 +17,10 @@ type AudioOutput interface {
 }
 
 type Runtime struct {
-	manager   *voices.Manager
-	engine    tts.Engine
-	previewMu sync.RWMutex
-	previews  map[int]tts.Audio
+	manager    *voices.Manager
+	engine     tts.Engine
+	previewMu  sync.RWMutex
+	previews   map[int]tts.Audio
 }
 
 func NewRuntime(manager *voices.Manager, engine tts.Engine) (*Runtime, error) {
