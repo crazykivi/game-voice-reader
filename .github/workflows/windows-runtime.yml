@@ -38,6 +38,8 @@ jobs:
           $modelRoot = "models/silero"
           git clone --depth 1 https://github.com/snakers4/silero-models.git $modelRoot
           $checkpoint = Join-Path $modelRoot "src/silero/model/v5_6_ru.pt"
+          $checkpointDirectory = Split-Path -Parent $checkpoint
+          New-Item -ItemType Directory -Force -Path $checkpointDirectory | Out-Null
           Invoke-WebRequest -Uri "https://models.silero.ai/models/tts/ru/v5_6_ru.pt" -OutFile $checkpoint
           if ((Get-Item $checkpoint).Length -lt 1000000) { throw "Silero checkpoint download looks incomplete" }
 
