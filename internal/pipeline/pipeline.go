@@ -9,7 +9,6 @@ import (
 
 	"github.com/crazykivi/game-voice-reader/internal/capture"
 	"github.com/crazykivi/game-voice-reader/internal/dialogue"
-	"github.com/crazykivi/game-voice-reader/internal/subtitles"
 )
 
 type Recognizer interface {
@@ -106,12 +105,3 @@ func (s *Service) Errors() <-chan error {
 	return s.dialogue.Errors()
 }
 
-// Stop closes no dependencies; their lifecycle remains owned by the caller.
-// This keeps the pipeline reusable when the UI pauses and resumes capture.
-var _ Recognizer = (subtitlesRecognizer)(nil)
-
-type subtitlesRecognizer struct{}
-
-func (subtitlesRecognizer) Recognize(context.Context, image.Image) ([]string, error) {
-	return nil, nil
-}

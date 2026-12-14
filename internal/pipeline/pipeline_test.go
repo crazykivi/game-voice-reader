@@ -46,14 +46,7 @@ func newTestService(t *testing.T, recognizer Recognizer) (*Service, *fakeSpeaker
 		t.Fatal(err)
 	}
 	t.Cleanup(coordinator.Close)
-	service, err := New(nil, recognizer, coordinator)
-	if err != nil && !errors.Is(err, errors.New("screen capture service is required")) {
-		// ProcessFrame does not require the capture dependency.
-		t.Fatal(err)
-	}
-	if service == nil {
-		service = &Service{ocr: recognizer, dialogue: coordinator}
-	}
+	service := &Service{ocr: recognizer, dialogue: coordinator}
 	return service, speaker
 }
 
