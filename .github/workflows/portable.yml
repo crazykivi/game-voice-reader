@@ -50,14 +50,48 @@ jobs:
       - name: Build portable directory
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --name GameVoiceReader --paths python_engine --collect-all omegaconf --collect-all yaml --add-data "models/silero;models/silero" python_engine/launcher.py
+          python -m PyInstaller --noconfirm --clean --onedir --name GameVoiceReader --paths python_engine --collect-all torch --collect-all omegaconf --collect-all yaml --add-data "models/silero;models/silero" python_engine/launcher.py
           if (!(Test-Path "dist/GameVoiceReader/GameVoiceReader.exe")) { throw "Portable executable was not created" }
           if (!(Test-Path "dist/GameVoiceReader/_internal/models/silero/src/silero/model/v5_6_ru.pt")) { throw "Silero checkpoint was not bundled under PyInstaller contents directory" }
+
+      - name: Bundle Microsoft runtime dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pythonRoot = (python -c "import sys; print(sys.base_prefix)").Trim()
+          $destination = "dist/GameVoiceReader/_internal"
+          $requiredRuntime = @("vcruntime140.dll", "vcruntime140_1.dll")
+          $optionalRuntime = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcomp140.dll")
+          foreach ($name in $requiredRuntime + $optionalRuntime) {
+            $candidate = Join-Path $pythonRoot $name
+            if (!(Test-Path $candidate)) {
+              $found = Get-ChildItem -Path $pythonRoot -Filter $name -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($found) { $candidate = $found.FullName }
+            }
+            if ($requiredRuntime -contains $name -and !(Test-Path $candidate)) {
+              throw "Required redistributable runtime DLL is missing from the Python distribution: $name"
+            }
+            if (Test-Path $candidate) {
+              Copy-Item -Force $candidate $destination
+              Write-Host "Bundled $name"
+            }
+          }
+          $torchLib = Join-Path $destination "torch/lib"
+          foreach ($name in @("torch_cpu.dll", "c10.dll")) {
+            if (!(Test-Path (Join-Path $torchLib $name))) {
+              throw "PyTorch runtime DLL was not collected: torch/lib/$name"
+            }
+          }
+          $runtime = Get-ChildItem $destination -Filter "vcruntime140*.dll" -File
+          if ($runtime.Count -lt 2) { throw "Microsoft Visual C++ runtime was not fully bundled." }
 
       - name: Verify offline model loading and synthesis
         shell: pwsh
         run: |
-          & "dist/GameVoiceReader/GameVoiceReader.exe" --portable-self-test
+          $ErrorActionPreference = "Stop"
+          $root = (Resolve-Path "dist/GameVoiceReader").Path
+          $env:PATH = "$root\_internal;$root\_internal\torch\lib;$env:SystemRoot\System32;$env:SystemRoot"
+          & "$root\GameVoiceReader.exe" --portable-self-test
           if ($LASTEXITCODE -ne 0) { throw "Portable self-test failed with exit code $LASTEXITCODE" }
 
       - name: Create portable archive
