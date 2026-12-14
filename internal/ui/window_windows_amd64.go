@@ -218,7 +218,7 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			case idStart:
 				settings := s.application.Settings
 				if !settings.Region.Valid() {
-					showError(hwnd, "Сначала выберите область экрана. Выбор области будет добавлен следующим этапом.")
+					showError(hwnd, "Сначала выберите область экрана.")
 					return 0
 				}
 				if err := s.application.Controller.Start(settings.Region, durationMillis(settings.CaptureMillis)); err != nil {
