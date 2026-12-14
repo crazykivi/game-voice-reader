@@ -1,0 +1,18 @@
+# Build output
+/build/
+/dist/
+/out/
+*.exe
+*.test
+*.prof
+
+# Local configuration and model files
+/config.local.json
+/models/
+/data/
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
