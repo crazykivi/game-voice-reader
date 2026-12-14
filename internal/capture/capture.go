@@ -16,7 +16,7 @@ var (
 	ErrInvalidRegion        = errors.New("capture region is invalid")
 	ErrRegionOutsideDisplay = errors.New("capture region must fit inside one display")
 	ErrInvalidInterval      = errors.New("capture interval must be greater than zero")
-	ErrNilCallback           = errors.New("capture callback is nil")
+	ErrNilCallback          = errors.New("capture callback is nil")
 )
 
 type Display struct {
