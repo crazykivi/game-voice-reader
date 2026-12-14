@@ -1,3 +1,5 @@
+//go:build !windows || !amd64 || !cgo
+
 package main
 
 import "fmt"
