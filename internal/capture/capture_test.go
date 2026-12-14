@@ -98,6 +98,18 @@ func TestCaptureRejectsInvalidRegions(t *testing.T) {
 	}
 }
 
+func TestCaptureRejectsOversizedRegion(t *testing.T) {
+	b := &fakeBackend{displays: []Display{{Index: 0, Bounds: image.Rect(0, 0, 6000, 6000)}}}
+
+	_, err := testService(b).Capture(context.Background(), image.Rect(0, 0, 5000, 5000))
+	if !errors.Is(err, ErrInvalidRegion) {
+		t.Fatalf("Capture() error = %v, want ErrInvalidRegion", err)
+	}
+	if b.calls != 0 {
+		t.Fatalf("backend Capture calls = %d, want 0", b.calls)
+	}
+}
+
 func TestCaptureRejectsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
