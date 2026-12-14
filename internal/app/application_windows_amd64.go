@@ -20,7 +20,7 @@ import (
 )
 
 type Application struct {
-	closeOnce sync.Once
+	closeOnce  sync.Once
 	Paths      Paths
 	Settings   appsettings.Settings
 	Voices     *voices.Manager
