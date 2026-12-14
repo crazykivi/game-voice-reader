@@ -39,6 +39,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force build/tts-libs, dist/GameVoiceReader/ocr/tessdata, dist/GameVoiceReader/models/tts, dist/GameVoiceReader/logs | Out-Null
+          Copy-Item docs/THIRD-PARTY-NOTICES.md dist/GameVoiceReader/THIRD-PARTY-NOTICES.md
           @'
           {
             "version": 1,
@@ -155,6 +156,7 @@ jobs:
           $root = "dist/GameVoiceReader"
           $required = @(
             "GameVoiceReader.exe",
+            "THIRD-PARTY-NOTICES.md",
             "settings.json",
             "voices.json",
             "sherpa-onnx-c-api.dll",
