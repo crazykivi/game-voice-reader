@@ -1,16 +1,19 @@
-# Build output
-/build/
-/dist/
-/out/
+# Python and portable build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pyinstaller/
+build/
+dist/
+*.spec
 *.exe
-*.test
-*.prof
+*.dll
 
-# Local configuration and model files
-/config.local.json
+# Local model assets and app settings
 /models/
-/data/
-/tts-bench-output/
+area.json
+voices.json
+settings.json
 
 # IDE and OS files
 .idea/
