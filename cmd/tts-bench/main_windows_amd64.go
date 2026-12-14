@@ -287,7 +287,7 @@ func runVoiceAudition(tts *sherpa.OfflineTts, corpus []string, outputDir string,
 			SpeakerID: speakerID,
 			Samples:   make([]voiceAuditionSample, 0, len(corpus)),
 		}
-		fmt.Printf("\nГолос %d/9\n", speakerID)
+		fmt.Printf("\nГолос %d/10\n", speakerID+1)
 		for phraseIndex, text := range corpus {
 			config := sherpa.GenerationConfig{
 				Sid:          speakerID,
