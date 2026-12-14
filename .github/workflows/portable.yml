@@ -60,7 +60,7 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --onedir --name GameVoiceReader --paths python_engine --add-data "models/silero;models/silero" python_engine/launcher.py
           if (!(Test-Path "dist/GameVoiceReader/GameVoiceReader.exe")) { throw "Portable executable was not created" }
-          if (!(Test-Path "dist/GameVoiceReader/models/silero/src/silero/model/v5_6_ru.pt")) { throw "Silero checkpoint was not bundled" }
+          if (!(Test-Path "dist/GameVoiceReader/_internal/models/silero/src/silero/model/v5_6_ru.pt")) { throw "Silero checkpoint was not bundled under PyInstaller contents directory" }
 
       - name: Verify offline model loading and synthesis
         shell: pwsh
