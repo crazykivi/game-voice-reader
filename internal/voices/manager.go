@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	VoiceCount       = 10
+	VoiceCount      = 10
 	DefaultJasonID  = 5
 	DefaultLuciaID  = 3
 	settingsVersion = 1
 )
 
 type Config struct {
-	Version          int            `json:"version"`
+	Version           int            `json:"version"`
 	ProtagonistVoices map[string]int `json:"protagonist_voices"`
 	CharacterVoices   map[string]int `json:"character_voices"`
 	NPCVoicePool      []int          `json:"npc_voice_pool"`
@@ -176,7 +176,7 @@ func (m *Manager) Snapshot() Config {
 	defer m.mu.RUnlock()
 
 	config := Config{
-		Version:          m.config.Version,
+		Version:           m.config.Version,
 		ProtagonistVoices: cloneMap(m.config.ProtagonistVoices),
 		CharacterVoices:   cloneMap(m.config.CharacterVoices),
 		NPCVoicePool:      append([]int(nil), m.config.NPCVoicePool...),
@@ -253,7 +253,7 @@ func normalizeName(value string) string {
 			space = false
 			continue
 		}
-		if unicode.IsSpace(r) && builder.Len() > 0 && !space {
+		if builder.Len() > 0 && !space {
 			builder.WriteByte(' ')
 			space = true
 		}
