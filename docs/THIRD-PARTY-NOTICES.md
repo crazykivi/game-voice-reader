@@ -1,12 +1,14 @@
 # Third-party notices
 
-The portable ZIP redistributes the following upstream components without modifying their binaries or model data:
+The Python portable package redistributes the following components:
 
-| Component | Source | License |
+| Component | Source | License / notes |
 | --- | --- | --- |
-| Tesseract OCR Windows build | https://github.com/UB-Mannheim/tesseract | Apache License 2.0; see upstream distribution |
-| Russian OCR traineddata (tessdata_fast) | https://github.com/tesseract-ocr/tessdata_fast | Apache License 2.0 |
-| sherpa-onnx native Windows libraries | https://github.com/k2-fsa/sherpa-onnx | Apache License 2.0 |
-| Supertonic 3 INT8 model | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models | See model release and repository license |
+| Silero TTS model assets | https://github.com/snakers4/silero-models | CC BY-NC-SA 4.0; non-commercial terms apply |
+| PyTorch CPU runtime | https://pytorch.org/ | BSD-style license; retain upstream notices |
+| NumPy | https://numpy.org/ | BSD 3-Clause |
+| Pillow | https://python-pillow.org/ | HPND |
+| sounddevice | https://python-sounddevice.readthedocs.io/ | MIT |
+| Windows OCR bridge | https://pypi.org/project/winocr/ | See package license and Windows platform requirements |
 
-The Tesseract Windows build includes third-party shared libraries. Refer to the upstream distribution and each bundled component's license terms before redistribution.
+The package must retain upstream license and attribution files where provided. Review each dependency's current license and bundled native-library notices before redistributing a release.
