@@ -1,13 +1,7 @@
-# Python and portable build output
+# Python runtime
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.pyinstaller/
-build/
-dist/
-*.spec
-*.exe
-*.dll
 
 # Local model assets and app settings
 /models/
