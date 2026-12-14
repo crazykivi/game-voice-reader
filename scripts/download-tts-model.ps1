@@ -48,10 +48,25 @@ try {
     if ($sevenZipPath) {
         Write-Host "Extracting archive with 7-Zip..."
         & $sevenZipPath x $archivePath "-o$tempPath" -y
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tarPath)) {
+        if ($LASTEXITCODE -ne 0) {
             throw "Failed to decompress model archive with 7-Zip (exit code: $LASTEXITCODE)."
         }
 
+        # BZip2 streams do not always preserve the expected output filename in 7-Zip.
+        $decompressedFiles = @(
+            Get-ChildItem -LiteralPath $tempPath -File -Recurse |
+                Where-Object { $_.FullName -ne $archivePath }
+        )
+
+        if (-not (Test-Path $tarPath)) {
+            if ($decompressedFiles.Count -ne 1) {
+                throw "Expected one decompressed TAR file, found $($decompressedFiles.Count)."
+            }
+
+            Move-Item -LiteralPath $decompressedFiles[0].FullName -Destination $tarPath
+        }
+
+        Write-Host "Extracting TAR contents with 7-Zip..."
         & $sevenZipPath x $tarPath "-o$tempPath" -y
         if ($LASTEXITCODE -ne 0) {
             throw "Failed to extract model files with 7-Zip (exit code: $LASTEXITCODE)."
