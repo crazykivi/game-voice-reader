@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$modelName = "vits-piper-ru_RU-ruslan-medium"
+$modelName = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 $modelUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$modelName.tar.bz2"
 $targetPath = Join-Path $Destination $modelName
 
@@ -29,7 +29,15 @@ try {
     }
 
     $extractedPath = Join-Path $tempPath $modelName
-    foreach ($requiredFile in @("ru_RU-ruslan-medium.onnx", "tokens.txt")) {
+    foreach ($requiredFile in @(
+        "duration_predictor.int8.onnx",
+        "text_encoder.int8.onnx",
+        "vector_estimator.int8.onnx",
+        "vocoder.int8.onnx",
+        "tts.json",
+        "unicode_indexer.bin",
+        "voice.bin"
+    )) {
         if (-not (Test-Path (Join-Path $extractedPath $requiredFile))) {
             throw "В архиве отсутствует обязательный файл: $requiredFile"
         }
