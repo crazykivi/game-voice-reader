@@ -16,7 +16,7 @@ type Paths struct {
 	Voices       string
 	Tesseract    string
 	Tessdata     string
-	TTSSModelDir string
+	TTSModelDir string
 }
 
 func PathsFromExecutable(executable string) (Paths, error) {
