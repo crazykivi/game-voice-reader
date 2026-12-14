@@ -30,6 +30,18 @@ func (f *fakeEngine) Close() {
 	f.closed = true
 }
 
+type fakeOutput struct {
+	audio tts.Audio
+	err   error
+	calls int
+}
+
+func (f *fakeOutput) Play(audio tts.Audio) error {
+	f.audio = audio
+	f.calls++
+	return f.err
+}
+
 func newTestRuntime(t *testing.T) (*Runtime, *voices.Manager, *fakeEngine) {
 	t.Helper()
 	manager, err := voices.Load(filepath.Join(t.TempDir(), "settings.json"))
@@ -75,6 +87,39 @@ func TestPreviewVoiceRejectsInvalidSpeakerID(t *testing.T) {
 	}
 }
 
+func TestPreviewAndPlaySendsPreviewAudioToOutput(t *testing.T) {
+	runtime, _, engine := newTestRuntime(t)
+	output := &fakeOutput{}
+
+	if err := runtime.PreviewAndPlay(6, output); err != nil {
+		t.Fatal(err)
+	}
+	if engine.speakerID != 6 || engine.text != PreviewText {
+		t.Fatalf("unexpected preview synthesis: text=%q speaker=%d", engine.text, engine.speakerID)
+	}
+	if output.calls != 1 || output.audio.SampleRate != 24000 || len(output.audio.Samples) != 2 {
+		t.Fatalf("unexpected output call: %+v", output)
+	}
+}
+
+func TestSpeakCharacterUsesSavedVoiceAndPlaysAudio(t *testing.T) {
+	runtime, manager, engine := newTestRuntime(t)
+	output := &fakeOutput{}
+	if err := manager.SetCharacterVoice("Officer Doe", 8); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runtime.SpeakCharacter("Officer Doe", "Проверка связи.", output); err != nil {
+		t.Fatal(err)
+	}
+	if engine.speakerID != 8 || engine.text != "Проверка связи." {
+		t.Fatalf("unexpected synthesis request: text=%q speaker=%d", engine.text, engine.speakerID)
+	}
+	if output.calls != 1 || output.audio.SampleRate != 24000 {
+		t.Fatalf("audio output was not called: %+v", output)
+	}
+}
+
 func TestApplyProtagonistVoicePersistsSelection(t *testing.T) {
 	runtime, manager, _ := newTestRuntime(t)
 	if err := runtime.ApplyProtagonistVoice("Jason", 4); err != nil {
@@ -113,6 +158,14 @@ func TestSynthesizeCharacterUsesStableManagerAssignment(t *testing.T) {
 	}
 	if engine.text != "Проверка связи." {
 		t.Fatalf("synthesis text = %q", engine.text)
+	}
+}
+
+func TestPlaybackErrorsAreReturned(t *testing.T) {
+	runtime, _, _ := newTestRuntime(t)
+	output := &fakeOutput{err: errors.New("device error")}
+	if err := runtime.PreviewAndPlay(1, output); err == nil || err.Error() != "device error" {
+		t.Fatalf("got error %v, want device error", err)
 	}
 }
 
