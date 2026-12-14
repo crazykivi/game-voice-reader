@@ -14,6 +14,7 @@ if (Test-Path $targetPath) {
 
 $tempPath = Join-Path $env:TEMP ("game-voice-reader-tts-" + [guid]::NewGuid().ToString("N"))
 $archivePath = Join-Path $tempPath "$modelName.tar.bz2"
+$tarPath = [System.IO.Path]::ChangeExtension($archivePath, ".tar")
 
 try {
     New-Item -ItemType Directory -Path $tempPath -Force | Out-Null
@@ -22,8 +23,37 @@ try {
     Write-Host "Downloading $modelName..."
     Invoke-WebRequest -Uri $modelUrl -OutFile $archivePath
 
-    Write-Host "Extracting model archive..."
-    & tar.exe -xjf $archivePath -C $tempPath
+    $bzip2Command = Get-Command bzip2.exe -ErrorAction SilentlyContinue
+    $bzip2Path = if ($bzip2Command) { $bzip2Command.Source } else { $null }
+
+    if (-not $bzip2Path) {
+        $candidatePaths = @(
+            (Join-Path $env:ProgramFiles "Git\usr\bin\bzip2.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\Git\usr\bin\bzip2.exe"),
+            "C:\msys64\usr\bin\bzip2.exe",
+            "C:\mingw64\bin\bzip2.exe"
+        )
+
+        foreach ($candidatePath in $candidatePaths) {
+            if (Test-Path $candidatePath) {
+                $bzip2Path = $candidatePath
+                break
+            }
+        }
+    }
+
+    if (-not $bzip2Path) {
+        throw "bzip2.exe was not found. Install it with MSYS2 (pacman -S bzip2) or Git for Windows, then run this script again."
+    }
+
+    Write-Host "Decompressing archive..."
+    & $bzip2Path -dkf $archivePath
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $tarPath)) {
+        throw "Failed to decompress model archive (bzip2 exit code: $LASTEXITCODE)."
+    }
+
+    Write-Host "Extracting model files..."
+    & tar.exe -xf $tarPath -C $tempPath
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to extract model archive (tar exit code: $LASTEXITCODE)."
     }
