@@ -60,13 +60,17 @@ jobs:
           $ErrorActionPreference = "Stop"
           $pythonRoot = (python -c "import sys; print(sys.base_prefix)").Trim()
           $destination = "dist/GameVoiceReader/_internal"
-          $requiredRuntime = @("vcruntime140.dll", "vcruntime140_1.dll")
+          $requiredRuntime = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
           $optionalRuntime = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcomp140.dll")
           foreach ($name in $requiredRuntime + $optionalRuntime) {
             $candidate = Join-Path $pythonRoot $name
             if (!(Test-Path $candidate)) {
               $found = Get-ChildItem -Path $pythonRoot -Filter $name -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
               if ($found) { $candidate = $found.FullName }
+            }
+            if (!(Test-Path $candidate)) {
+              $systemCandidate = Join-Path "$env:SystemRoot\System32" $name
+              if (Test-Path $systemCandidate) { $candidate = $systemCandidate }
             }
             if ($requiredRuntime -contains $name -and !(Test-Path $candidate)) {
               throw "Required redistributable runtime DLL is missing from the Python distribution: $name"
@@ -77,7 +81,7 @@ jobs:
             }
           }
           $torchLib = Join-Path $destination "torch/lib"
-          foreach ($name in @("torch_cpu.dll", "c10.dll")) {
+          foreach ($name in @("torch_cpu.dll", "c10.dll", "fbgemm.dll", "libiomp5md.dll")) {
             if (!(Test-Path (Join-Path $torchLib $name))) {
               throw "PyTorch runtime DLL was not collected: torch/lib/$name"
             }
