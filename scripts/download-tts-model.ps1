@@ -52,18 +52,17 @@ try {
             throw "Failed to decompress model archive with 7-Zip (exit code: $LASTEXITCODE)."
         }
 
-        # BZip2 streams do not always preserve the expected output filename in 7-Zip.
-        $decompressedFiles = @(
-            Get-ChildItem -LiteralPath $tempPath -File -Recurse |
-                Where-Object { $_.FullName -ne $archivePath }
-        )
-
+        # Match the TAR by extension; Windows may expose short and long paths differently.
         if (-not (Test-Path $tarPath)) {
-            if ($decompressedFiles.Count -ne 1) {
-                throw "Expected one decompressed TAR file, found $($decompressedFiles.Count)."
+            $tarFiles = @(
+                Get-ChildItem -LiteralPath $tempPath -Filter "*.tar" -File -Recurse
+            )
+
+            if ($tarFiles.Count -ne 1) {
+                throw "Expected one decompressed TAR file, found $($tarFiles.Count)."
             }
 
-            Move-Item -LiteralPath $decompressedFiles[0].FullName -Destination $tarPath
+            Move-Item -LiteralPath $tarFiles[0].FullName -Destination $tarPath
         }
 
         Write-Host "Extracting TAR contents with 7-Zip..."
