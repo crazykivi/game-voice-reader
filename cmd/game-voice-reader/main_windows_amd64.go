@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"syscall"
+	"unsafe"
 
 	"github.com/crazykivi/game-voice-reader/internal/app"
 	"github.com/crazykivi/game-voice-reader/internal/ui"
