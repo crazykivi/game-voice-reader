@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/ebitengine/oto/v3 v3.5.0
+	github.com/kbinani/screenshot v0.0.0-20250624051815-089614a94018
 	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.4
 )
 
