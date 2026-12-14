@@ -6,7 +6,7 @@ import (
 )
 
 func TestPathsFromExecutableStayBesideExecutable(t *testing.T) {
-	executable := filepath.Join("C:", "portable", "GameVoiceReader.exe")
+	executable := filepath.Join(t.TempDir(), "GameVoiceReader.exe")
 	paths, err := PathsFromExecutable(executable)
 	if err != nil {
 		t.Fatal(err)
