@@ -10,7 +10,6 @@ import (
 	"unsafe"
 
 	"github.com/crazykivi/game-voice-reader/internal/app"
-	"github.com/crazykivi/game-voice-reader/internal/appsettings"
 )
 
 const (
