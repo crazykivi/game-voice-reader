@@ -11,6 +11,10 @@ import (
 
 const PreviewText = "Привет! Это пример озвучивания. Так будет звучать выбранный голос."
 
+type AudioOutput interface {
+	Play(tts.Audio) error
+}
+
 type Runtime struct {
 	manager *voices.Manager
 	engine  tts.Engine
@@ -34,6 +38,17 @@ func (r *Runtime) PreviewVoice(speakerID int) (tts.Audio, error) {
 		return tts.Audio{}, fmt.Errorf("speaker ID must be between 0 and %d", tts.VoiceCount-1)
 	}
 	return r.engine.Synthesize(PreviewText, speakerID)
+}
+
+func (r *Runtime) PreviewAndPlay(speakerID int, output AudioOutput) error {
+	if output == nil {
+		return errors.New("audio output is required")
+	}
+	audio, err := r.PreviewVoice(speakerID)
+	if err != nil {
+		return err
+	}
+	return output.Play(audio)
 }
 
 func (r *Runtime) ApplyProtagonistVoice(name string, speakerID int) error {
@@ -62,6 +77,17 @@ func (r *Runtime) SynthesizeCharacter(name, text string) (tts.Audio, error) {
 		return tts.Audio{}, err
 	}
 	return r.engine.Synthesize(text, speakerID)
+}
+
+func (r *Runtime) SpeakCharacter(name, text string, output AudioOutput) error {
+	if output == nil {
+		return errors.New("audio output is required")
+	}
+	audio, err := r.SynthesizeCharacter(name, text)
+	if err != nil {
+		return err
+	}
+	return output.Play(audio)
 }
 
 func (r *Runtime) Close() {
