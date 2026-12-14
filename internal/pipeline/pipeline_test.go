@@ -11,7 +11,6 @@ import (
 
 	"github.com/crazykivi/game-voice-reader/internal/dialogue"
 	"github.com/crazykivi/game-voice-reader/internal/tts"
-	"github.com/crazykivi/game-voice-reader/internal/voice"
 )
 
 type fakeRecognizer struct {
@@ -29,9 +28,9 @@ type fakeSpeaker struct {
 	spoken chan string
 }
 
-func (f *fakeSpeaker) SpeakCharacter(name, text string, _ voice.AudioOutput) error {
+func (f *fakeSpeaker) SynthesizeCharacter(name, text string) (tts.Audio, error) {
 	f.spoken <- name + ": " + text
-	return nil
+	return tts.Audio{Samples: []float32{0}, SampleRate: 1}, nil
 }
 
 type fakeOutput struct{}
