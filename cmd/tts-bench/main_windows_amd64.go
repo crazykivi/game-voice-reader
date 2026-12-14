@@ -51,11 +51,11 @@ type sampleResult struct {
 }
 
 type voiceAuditionSample struct {
-	Text          string  `json:"text"`
-	SynthesisMS   float64 `json:"synthesis_ms"`
-	AudioSeconds  float64 `json:"audio_seconds"`
-	RTF           float64 `json:"rtf"`
-	AudioFile     string  `json:"audio_file"`
+	Text         string  `json:"text"`
+	SynthesisMS  float64 `json:"synthesis_ms"`
+	AudioSeconds float64 `json:"audio_seconds"`
+	RTF          float64 `json:"rtf"`
+	AudioFile    string  `json:"audio_file"`
 }
 
 type voiceAuditionSpeaker struct {
