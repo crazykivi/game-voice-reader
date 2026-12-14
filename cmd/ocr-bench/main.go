@@ -1,7 +1,8 @@
 package main
 
 import (
-	"context"\n\t"encoding/json"
+	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"image"
