@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/crazykivi/game-voice-reader/internal/app"
@@ -54,7 +55,7 @@ var (
 	procSendMessage       = user32.NewProc("SendMessageW")
 	procSetWindowText     = user32.NewProc("SetWindowTextW")
 	procMessageBox        = user32.NewProc("MessageBoxW")
-	procGetStockObject    = user32.NewProc("GetStockObject")
+	procGetStockObject    = syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject")
 	procGetModuleHandle   = kernel32.NewProc("GetModuleHandleW")
 	windowCallback        = syscall.NewCallback(windowProc)
 	activeState           *windowState
