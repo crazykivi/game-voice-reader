@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/crazykivi/game-voice-reader/internal/tts"
-	"github.com/crazykivi/game-voice-reader/internal/voice"
 )
 
 type fakeSpeaker struct {
@@ -15,14 +14,14 @@ type fakeSpeaker struct {
 	release <-chan struct{}
 }
 
-func (f *fakeSpeaker) SpeakCharacter(name, text string, _ voice.AudioOutput) error {
+func (f *fakeSpeaker) SynthesizeCharacter(name, text string) (tts.Audio, error) {
 	if f.release != nil {
 		<-f.release
 	}
 	f.mu.Lock()
 	f.calls = append(f.calls, name+":"+text)
 	f.mu.Unlock()
-	return nil
+	return tts.Audio{Samples: make([]float32, 1000), SampleRate: 1000}, nil
 }
 
 func (f *fakeSpeaker) snapshot() []string {
@@ -31,13 +30,28 @@ func (f *fakeSpeaker) snapshot() []string {
 	return append([]string(nil), f.calls...)
 }
 
-type testAudioOutput struct{}
+type testAudioOutput struct {
+	mu      sync.Mutex
+	started []time.Time
+}
 
-func (testAudioOutput) Play(_ tts.Audio) error { return nil }
+func (o *testAudioOutput) Play(_ tts.Audio) error {
+	o.mu.Lock()
+	o.started = append(o.started, time.Now())
+	o.mu.Unlock()
+	return nil
+}
+
+func (o *testAudioOutput) snapshot() []time.Time {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]time.Time(nil), o.started...)
+}
 
 func TestCoordinatorQueuesConfirmedUtterances(t *testing.T) {
 	speaker := &fakeSpeaker{}
-	coordinator, err := NewCoordinator(speaker, testAudioOutput{}, Config{QueueSize: 4})
+	output := &testAudioOutput{}
+	coordinator, err := NewCoordinator(speaker, output, Config{QueueSize: 4, MinStagger: time.Millisecond, OverlapStartRatio: 0.1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,17 +65,18 @@ func TestCoordinatorQueuesConfirmedUtterances(t *testing.T) {
 		t.Fatalf("second frame = (%d, %v), want (1, nil)", count, err)
 	}
 
-	waitForCalls(t, speaker, 1)
+	waitForPlays(t, output, 1)
 	got := speaker.snapshot()
-	if got[0] != "Jason:Я уже здесь." {
-		t.Fatalf("unexpected spoken utterance: %q", got[0])
+	if len(got) != 1 || got[0] != "Jason:Я уже здесь." {
+		t.Fatalf("unexpected synthesized utterances: %v", got)
 	}
 }
 
 func TestCoordinatorDoesNotBlockFrameSubmissionDuringSynthesis(t *testing.T) {
 	release := make(chan struct{})
 	speaker := &fakeSpeaker{release: release}
-	coordinator, err := NewCoordinator(speaker, testAudioOutput{}, Config{QueueSize: 4})
+	output := &testAudioOutput{}
+	coordinator, err := NewCoordinator(speaker, output, Config{QueueSize: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,22 +102,56 @@ func TestCoordinatorDoesNotBlockFrameSubmissionDuringSynthesis(t *testing.T) {
 	close(release)
 	coordinator.Close()
 	if got := speaker.snapshot(); len(got) != 2 {
-		t.Fatalf("spoken count = %d, want 2 confirmed utterances", len(got))
+		t.Fatalf("synthesized count = %d, want 2 confirmed utterances", len(got))
+	}
+}
+
+func TestCoordinatorStaggersAndLimitsOverlappingPlayback(t *testing.T) {
+	speaker := &fakeSpeaker{}
+	output := &testAudioOutput{}
+	coordinator, err := NewCoordinator(speaker, output, Config{
+		QueueSize:             4,
+		MaxSimultaneousVoices: 2,
+		OverlapStartRatio:     0.65,
+		MinStagger:            100 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines := []string{"Jason: Первая реплика.", "Lucia: Вторая реплика.", "Guard: Третья реплика."}
+	coordinator.SubmitFrame(lines)
+	if count, err := coordinator.SubmitFrame(lines); err != nil || count != 3 {
+		t.Fatalf("confirmed count = (%d, %v), want (3, nil)", count, err)
+	}
+
+	waitForPlays(t, output, 3)
+	coordinator.Close()
+
+	starts := output.snapshot()
+	if len(starts) != 3 {
+		t.Fatalf("play count = %d, want 3", len(starts))
+	}
+	if elapsed := starts[1].Sub(starts[0]); elapsed < 640*time.Millisecond {
+		t.Fatalf("second voice started after %s, want at least 650ms", elapsed)
+	}
+	if elapsed := starts[2].Sub(starts[0]); elapsed < 990*time.Millisecond {
+		t.Fatalf("third voice started after %s, want first voice to finish", elapsed)
 	}
 }
 
 func TestCoordinatorValidatesDependenciesAndClosedState(t *testing.T) {
-	if _, err := NewCoordinator(nil, testAudioOutput{}, Config{}); err == nil {
+	if _, err := NewCoordinator(nil, &testAudioOutput{}, Config{}); err == nil {
 		t.Fatal("expected missing runtime error")
 	}
 	if _, err := NewCoordinator(&fakeSpeaker{}, nil, Config{}); err == nil {
-		t.Fatal("expected missing output error")
+		t.Fatal("expected missing audio output error")
 	}
-	if _, err := NewCoordinator(&fakeSpeaker{}, testAudioOutput{}, Config{QueueSize: -1}); err == nil {
+	if _, err := NewCoordinator(&fakeSpeaker{}, &testAudioOutput{}, Config{QueueSize: -1}); err == nil {
 		t.Fatal("expected invalid queue size error")
 	}
 
-	coordinator, err := NewCoordinator(&fakeSpeaker{}, testAudioOutput{}, Config{})
+	coordinator, err := NewCoordinator(&fakeSpeaker{}, &testAudioOutput{}, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,14 +161,14 @@ func TestCoordinatorValidatesDependenciesAndClosedState(t *testing.T) {
 	}
 }
 
-func waitForCalls(t *testing.T, speaker *fakeSpeaker, count int) {
+func waitForPlays(t *testing.T, output *testAudioOutput, count int) {
 	t.Helper()
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
-		if len(speaker.snapshot()) >= count {
+		if len(output.snapshot()) >= count {
 			return
 		}
-		time.Sleep(time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %d speaker calls", count)
+	t.Fatalf("timed out waiting for %d audio plays", count)
 }
