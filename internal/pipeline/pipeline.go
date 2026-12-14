@@ -16,14 +16,14 @@ type Recognizer interface {
 }
 
 type FrameResult struct {
-	RecognizedLines int
+	RecognizedLines  int
 	QueuedUtterances int
-	Dropped bool
+	Dropped          bool
 }
 
 type Service struct {
-	capture *capture.Service
-	ocr Recognizer
+	capture  *capture.Service
+	ocr      Recognizer
 	dialogue *dialogue.Coordinator
 }
 
@@ -104,4 +104,3 @@ func (s *Service) Errors() <-chan error {
 	}
 	return s.dialogue.Errors()
 }
-

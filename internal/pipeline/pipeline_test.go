@@ -16,7 +16,7 @@ import (
 
 type fakeRecognizer struct {
 	lines []string
-	err error
+	err   error
 	calls int
 }
 
