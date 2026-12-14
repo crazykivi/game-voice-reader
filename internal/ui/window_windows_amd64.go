@@ -37,7 +37,7 @@ const (
 	idJasonPreview     = 1005
 	idLuciaPreview     = 1006
 	idApply            = 1007
-	idSelectRegion      = 1008
+	idSelectRegion     = 1008
 )
 
 var (
