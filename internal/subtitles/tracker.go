@@ -37,6 +37,9 @@ func (t *Tracker) Observe(utterances []Utterance) []Utterance {
 		if len([]rune(key)) < 3 {
 			continue
 		}
+		if _, duplicateInFrame := current[key]; duplicateInFrame {
+			continue
+		}
 		current[key] = struct{}{}
 
 		if t.alreadySeen(key) {
