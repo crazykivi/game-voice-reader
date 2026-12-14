@@ -234,7 +234,6 @@ func selectorWindowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintpt
 				s.finished = true
 			}
 		}
-		selectorPostQuit.Call(0)
 		return 0
 	case selectorWMPaint:
 		var paint selectorPaint
