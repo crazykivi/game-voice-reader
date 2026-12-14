@@ -10,6 +10,7 @@
 /config.local.json
 /models/
 /data/
+/tts-bench-output/
 
 # IDE and OS files
 .idea/
