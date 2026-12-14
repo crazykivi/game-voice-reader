@@ -21,12 +21,12 @@ type Pipeline interface {
 }
 
 type Controller struct {
-	pipeline Pipeline
-	mu       sync.Mutex
-	cancel   context.CancelFunc
-	done     chan struct{}
-	closed   bool
-	errors   chan error
+	pipeline  Pipeline
+	mu        sync.Mutex
+	cancel    context.CancelFunc
+	done      chan struct{}
+	closed    bool
+	errors    chan error
 	closeOnce sync.Once
 }
 
