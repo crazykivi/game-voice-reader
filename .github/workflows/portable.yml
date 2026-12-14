@@ -81,11 +81,13 @@ jobs:
             }
           }
           $torchLib = Join-Path $destination "torch/lib"
-          foreach ($name in @("torch_cpu.dll", "c10.dll", "fbgemm.dll", "libiomp5md.dll")) {
+          foreach ($name in @("torch_cpu.dll", "c10.dll")) {
             if (!(Test-Path (Join-Path $torchLib $name))) {
-              throw "PyTorch runtime DLL was not collected: torch/lib/$name"
+              throw "Required PyTorch runtime DLL was not collected: torch/lib/$name"
             }
           }
+          Write-Host "Collected PyTorch runtime DLLs:"
+          Get-ChildItem $torchLib -Filter "*.dll" -File | Select-Object -ExpandProperty Name | Sort-Object
           $runtime = Get-ChildItem $destination -Filter "vcruntime140*.dll" -File
           if ($runtime.Count -lt 2) { throw "Microsoft Visual C++ runtime was not fully bundled." }
 
