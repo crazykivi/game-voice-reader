@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"context"\n\t"encoding/json"
 	"flag"
 	"fmt"
 	"image"
@@ -73,7 +73,7 @@ func run() error {
 
 	for i := 0; i < *iterations; i++ {
 		start := time.Now()
-		lines, err := recognizer.Recognize(nil, source)
+		lines, err := recognizer.Recognize(context.Background(), source)
 		elapsed := time.Since(start)
 		if err != nil {
 			return fmt.Errorf("OCR iteration %d: %w", i+1, err)
