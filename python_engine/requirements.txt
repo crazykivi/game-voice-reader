@@ -7,4 +7,3 @@ winocr>=0.0.10,<1
 omegaconf>=2.3,<3
 PyYAML>=6,<7
 pytest>=8,<9
-# PyTorch CPU is installed separately by the portable build workflow.
