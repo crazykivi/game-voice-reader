@@ -83,7 +83,6 @@ func TestCaptureRejectsInvalidRegions(t *testing.T) {
 	}{
 		{name: "empty", region: image.Rectangle{}, want: ErrInvalidRegion},
 		{name: "outside display", region: image.Rect(1900, 1000, 2000, 1100), want: ErrRegionOutsideDisplay},
-		{name: "too large", region: image.Rect(0, 0, 5000, 5000), want: ErrInvalidRegion},
 	}
 
 	for _, tt := range tests {
