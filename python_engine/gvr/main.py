@@ -42,11 +42,19 @@ def load_model(config):
     try: torch.set_num_interop_threads(1)
     except RuntimeError: pass
     model_root = config.root / "models" / "silero"
-    if not (model_root / "hubconf.py").exists():
-        raise FileNotFoundError(f"Не найдена локальная модель Silero: {model_root}. Runtime не скачивает файлы из интернета.")
+    required = (
+        model_root / "hubconf.py",
+        model_root / "models.yml",
+        model_root / "src" / "silero" / "model" / "v5_6_ru.pt",
+    )
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Неполный offline-комплект Silero; отсутствуют: " + ", ".join(missing))
+    torch.set_grad_enabled(False)
     model, _ = torch.hub.load(str(model_root), model="silero_tts", language="ru", speaker="v5_6_ru", source="local")
     model.eval(); model.to(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
-    model.apply_tts(text="Тест.", speaker="eugene", sample_rate=SAMPLE_RATE)
+    with torch.inference_mode():
+        model.apply_tts(text="Тест.", speaker="eugene", sample_rate=SAMPLE_RATE)
     return model
 
 def preview_voice(model, preset, character):

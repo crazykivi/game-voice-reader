@@ -45,7 +45,9 @@ class SpeechRuntime:
     def _synthesize(self, text, preset):
         safe = html.escape(re.sub(r"<[^>]+>", " ", text).strip())
         ssml = f'<speak><prosody pitch="{preset.pitch}" rate="{preset.rate}%">{safe}</prosody></speak>'
-        audio = self.model.apply_tts(ssml_text=ssml, speaker=preset.speaker, sample_rate=SAMPLE_RATE)
+        import torch
+        with torch.inference_mode():
+            audio = self.model.apply_tts(ssml_text=ssml, speaker=preset.speaker, sample_rate=SAMPLE_RATE)
         if hasattr(audio, "detach"): audio = audio.detach().cpu().numpy()
         return np.asarray(audio, dtype=np.float32).reshape(-1)
     def _synthesis_worker(self):
