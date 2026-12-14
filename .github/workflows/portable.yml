@@ -61,7 +61,7 @@ jobs:
           $pythonRoot = (python -c "import sys; print(sys.base_prefix)").Trim()
           $destination = "dist/GameVoiceReader/_internal"
           $requiredRuntime = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
-          $optionalRuntime = @("msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcomp140.dll")
+          $optionalRuntime = @("msvcp140_1.dll", "msvcp140_2.dll", "vcomp140.dll")
           foreach ($name in $requiredRuntime + $optionalRuntime) {
             $candidate = Join-Path $pythonRoot $name
             if (!(Test-Path $candidate)) {
