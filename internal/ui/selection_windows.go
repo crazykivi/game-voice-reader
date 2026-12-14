@@ -121,7 +121,7 @@ func SelectRegion() (appsettings.Region, error) {
 	}
 	instance, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
 	className, _ := syscall.UTF16PtrFromString("GameVoiceReaderSelector")
-	class := selectorClass{Size:uint32(unsafe.Sizeof(selectorClass{})), WndProc:selectorCallback, Instance:instance, ClassName:className}
+	class := selectorClass{Size:uint32(unsafe.Sizeof(selectorClass{})), WndProc:selectorCallback, Instance:instance, Cursor:loadSelectorCursor(), ClassName:className}
 	if atom, _, callErr := selectorRegisterClass.Call(uintptr(unsafe.Pointer(&class))); atom == 0 && callErr != syscall.Errno(1410) {
 		return appsettings.Region{}, fmt.Errorf("register selection window: %v", callErr)
 	}
@@ -137,22 +137,7 @@ func SelectRegion() (appsettings.Region, error) {
 	)
 	if hwnd == 0 { activeSelector=nil; return appsettings.Region{}, fmt.Errorf("create selection overlay: %v",callErr) }
 	state.window = hwnd
-	selectorSetLayered.Call(hwnd,0,uintptr(0x80000000|0x000000),selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x80000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x80000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
-	selectorSetLayered.Call(hwnd,0,0x00000000|0x000000,selectorLWAAlpha)
+	selectorSetLayered.Call(hwnd, 0, 150, selectorLWAAlpha)
 	var msg selectorMessage
 	for !state.finished {
 		result, _, _ := selectorGetMessage.Call(uintptr(unsafe.Pointer(&msg)),0,0,0)
@@ -222,6 +207,7 @@ func selectorWindowProc(hwnd uintptr, msg uint32, wParam,lParam uintptr) uintptr
 	result,_,_:=selectorDefWindowProc.Call(hwnd,uintptr(msg),wParam,lParam)
 	return result
 }
+func loadSelectorCursor() uintptr { cursor, _, _ := selectorLoadCursor.Call(0, selectorIDCcross); return cursor }
 func min32(a,b int32) int32 { if a<b{return a}; return b }
 func max32(a,b int32) int32 { if a>b{return a}; return b }
 func abs32(v int32) int32 { if v<0{return -v}; return v }
