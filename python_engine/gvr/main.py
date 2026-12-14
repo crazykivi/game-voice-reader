@@ -83,6 +83,9 @@ async def run():
     print("Настройка основных персонажей:")
     configure_character(voices, model, "Джейсон")
     configure_character(voices, model, "Люсия")
+    while input("Настроить голос другого персонажа? [y/N]: ").strip().lower() in ("y", "д", "да"):
+        name = input("Имя персонажа: ").strip()
+        if name: configure_character(voices, model, name)
     mixer = AudioMixer(); mixer.start()
     runtime = SpeechRuntime(model, voices, mixer); runtime.start()
     paused, change_area_requested = threading.Event(), threading.Event()
