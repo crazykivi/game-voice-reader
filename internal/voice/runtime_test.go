@@ -14,12 +14,14 @@ type fakeEngine struct {
 	text      string
 	speakerID int
 	closed    bool
+	calls     int
 	err       error
 }
 
 func (f *fakeEngine) Synthesize(text string, speakerID int) (tts.Audio, error) {
 	f.text = text
 	f.speakerID = speakerID
+	f.calls++
 	if f.err != nil {
 		return tts.Audio{}, f.err
 	}
@@ -189,6 +191,35 @@ func TestRuntimePropagatesSynthesisError(t *testing.T) {
 	_, err := runtime.PreviewVoice(2)
 	if !errors.Is(err, expected) {
 		t.Fatalf("error = %v, want %v", err, expected)
+	}
+}
+
+
+func TestWarmupPreviewVoicesCachesAudio(t *testing.T) {
+	runtime, _, engine := newTestRuntime(t)
+	if err := runtime.WarmupPreviewVoices(5, 3); err != nil {
+		t.Fatal(err)
+	}
+	if engine.calls != 2 {
+		t.Fatalf("synthesis calls = %d, want 2", engine.calls)
+	}
+	for _, speakerID := range []int{5, 3} {
+		if _, err := runtime.PreviewVoice(speakerID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if engine.calls != 2 {
+		t.Fatalf("cached previews triggered synthesis; calls = %d, want 2", engine.calls)
+	}
+}
+
+func TestWarmupPreviewVoicesRejectsInvalidID(t *testing.T) {
+	runtime, _, engine := newTestRuntime(t)
+	if err := runtime.WarmupPreviewVoices(5, tts.VoiceCount); err == nil {
+		t.Fatal("expected invalid speaker ID error")
+	}
+	if engine.calls != 1 {
+		t.Fatalf("synthesis calls = %d, want 1", engine.calls)
 	}
 }
 

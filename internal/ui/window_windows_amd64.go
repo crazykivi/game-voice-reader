@@ -198,6 +198,7 @@ func Run(application *app.Application) error {
 	go watchControllerErrors(state)
 	procShowWindow.Call(hwnd, swShow)
 	procUpdateWindow.Call(hwnd)
+	go application.WarmupPreviewVoices()
 
 	var msg message
 	for {

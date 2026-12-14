@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/crazykivi/game-voice-reader/internal/tts"
 	"github.com/crazykivi/game-voice-reader/internal/voices"
@@ -16,8 +17,10 @@ type AudioOutput interface {
 }
 
 type Runtime struct {
-	manager *voices.Manager
-	engine  tts.Engine
+	manager    *voices.Manager
+	engine     tts.Engine
+	previewMu  sync.RWMutex
+	previews   map[int]tts.Audio
 }
 
 func NewRuntime(manager *voices.Manager, engine tts.Engine) (*Runtime, error) {
@@ -27,7 +30,7 @@ func NewRuntime(manager *voices.Manager, engine tts.Engine) (*Runtime, error) {
 	if engine == nil {
 		return nil, errors.New("TTS engine is required")
 	}
-	return &Runtime{manager: manager, engine: engine}, nil
+	return &Runtime{manager: manager, engine: engine, previews: make(map[int]tts.Audio)}, nil
 }
 
 func (r *Runtime) PreviewVoice(speakerID int) (tts.Audio, error) {
@@ -37,7 +40,38 @@ func (r *Runtime) PreviewVoice(speakerID int) (tts.Audio, error) {
 	if speakerID < 0 || speakerID >= tts.VoiceCount {
 		return tts.Audio{}, fmt.Errorf("speaker ID must be between 0 and %d", tts.VoiceCount-1)
 	}
+	r.previewMu.RLock()
+	cached, ok := r.previews[speakerID]
+	r.previewMu.RUnlock()
+	if ok {
+		return cached, nil
+	}
 	return r.engine.Synthesize(PreviewText, speakerID)
+}
+
+func (r *Runtime) WarmupPreviewVoices(speakerIDs ...int) error {
+	if r == nil || r.engine == nil {
+		return errors.New("voice runtime is not initialized")
+	}
+	for _, speakerID := range speakerIDs {
+		if speakerID < 0 || speakerID >= tts.VoiceCount {
+			return fmt.Errorf("speaker ID must be between 0 and %d", tts.VoiceCount-1)
+		}
+		r.previewMu.RLock()
+		_, ok := r.previews[speakerID]
+		r.previewMu.RUnlock()
+		if ok {
+			continue
+		}
+		audio, err := r.engine.Synthesize(PreviewText, speakerID)
+		if err != nil {
+			return fmt.Errorf("warm up voice %d: %w", speakerID, err)
+		}
+		r.previewMu.Lock()
+		r.previews[speakerID] = audio
+		r.previewMu.Unlock()
+	}
+	return nil
 }
 
 func (r *Runtime) PreviewAndPlay(speakerID int, output AudioOutput) error {

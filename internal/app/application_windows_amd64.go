@@ -117,6 +117,13 @@ func (a *Application) ApplyVoice(character string, speakerID int) error {
 	return a.Voice.ApplyProtagonistVoice(character, speakerID)
 }
 
+func (a *Application) WarmupPreviewVoices() {
+	if a == nil || a.Voice == nil || a.Voices == nil {
+		return
+	}
+	_ = a.Voice.WarmupPreviewVoices(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+}
+
 func (a *Application) PreviewVoice(speakerID int) error {
 	if a == nil || a.Voice == nil || a.Player == nil {
 		return errors.New("application is not initialized")
