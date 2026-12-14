@@ -72,13 +72,15 @@ jobs:
           $sevenZip = (Get-Command 7z.exe -ErrorAction Stop).Source
           & $sevenZip x $installer "-o$extract" -y
           if ($LASTEXITCODE -ne 0) { throw "Tesseract installer extraction failed." }
-          $app = Join-Path $extract "app"
-          if (-not (Test-Path (Join-Path $app "tesseract.exe"))) {
-            throw "tesseract.exe was not found in the extracted installer."
+          $tesseract = Get-ChildItem $extract -Filter "tesseract.exe" -File -Recurse | Select-Object -First 1
+          if (-not $tesseract) {
+            Get-ChildItem $extract -Recurse -File | Select-Object -First 30 -ExpandProperty FullName | ForEach-Object { Write-Host $_ }
+            throw "tesseract.exe was not found in the extracted NSIS installer."
           }
+          $app = $tesseract.Directory.FullName
           $ocr = "dist/GameVoiceReader/ocr"
-          Copy-Item (Join-Path $app "tesseract.exe") $ocr
-          Get-ChildItem $app -Filter "*.dll" -File | Copy-Item -Destination $ocr
+          Copy-Item $tesseract.FullName $ocr
+          Get-ChildItem $app -Filter "*.dll" -File -Recurse | Copy-Item -Destination $ocr
           New-Item -ItemType Directory -Force "$ocr/tessdata" | Out-Null
           $rusUrl = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata"
           Invoke-WebRequest -Uri $rusUrl -OutFile "$ocr/tessdata/rus.traineddata"
