@@ -11,12 +11,12 @@ import (
 const MaxPixels = 16_777_216
 
 var (
-	ErrUnsupportedPlatform = errors.New("screen capture is not supported on this platform")
-	ErrNoDisplays          = errors.New("no active displays found")
-	ErrInvalidRegion       = errors.New("capture region is invalid")
+	ErrUnsupportedPlatform  = errors.New("screen capture is not supported on this platform")
+	ErrNoDisplays           = errors.New("no active displays found")
+	ErrInvalidRegion        = errors.New("capture region is invalid")
 	ErrRegionOutsideDisplay = errors.New("capture region must fit inside one display")
-	ErrInvalidInterval     = errors.New("capture interval must be greater than zero")
-	ErrNilCallback         = errors.New("capture callback is nil")
+	ErrInvalidInterval      = errors.New("capture interval must be greater than zero")
+	ErrNilCallback           = errors.New("capture callback is nil")
 )
 
 type Display struct {
