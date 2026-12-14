@@ -1,8 +1,6 @@
 package subtitles
 
-import (
-	"strings"
-)
+import "strings"
 
 const (
 	defaultHistorySize = 25
@@ -10,7 +8,7 @@ const (
 )
 
 // Tracker confirms a subtitle only after it has appeared in consecutive
-// observations, then suppresses recently spoken duplicates.
+// observations, then suppresses recent duplicates per character.
 type Tracker struct {
 	pending      map[string]int
 	history      []string
@@ -33,10 +31,12 @@ func (t *Tracker) Observe(utterances []Utterance) []Utterance {
 	confirmed := make([]Utterance, 0, len(utterances))
 
 	for _, utterance := range utterances {
-		key := Normalize(utterance.Text)
-		if len([]rune(key)) < 3 {
+		character := Normalize(utterance.Character)
+		text := Normalize(utterance.Text)
+		if len([]rune(text)) < 3 {
 			continue
 		}
+		key := character + "\x00" + text
 		if _, duplicateInFrame := current[key]; duplicateInFrame {
 			continue
 		}
@@ -64,15 +64,20 @@ func (t *Tracker) Observe(utterances []Utterance) []Utterance {
 }
 
 func (t *Tracker) alreadySeen(candidate string) bool {
+	character, text, _ := strings.Cut(candidate, "\x00")
 	for _, previous := range t.history {
-		if candidate == previous {
+		previousCharacter, previousText, _ := strings.Cut(previous, "\x00")
+		if character != previousCharacter {
+			continue
+		}
+		if text == previousText {
 			return true
 		}
-		if abs(len([]rune(candidate))-len([]rune(previous))) <= 5 &&
-			(strings.Contains(candidate, previous) || strings.Contains(previous, candidate)) {
+		if abs(len([]rune(text))-len([]rune(previousText))) <= 5 &&
+			(strings.Contains(text, previousText) || strings.Contains(previousText, text)) {
 			return true
 		}
-		if similarity(candidate, previous) >= t.threshold {
+		if similarity(text, previousText) >= t.threshold {
 			return true
 		}
 	}
