@@ -287,7 +287,7 @@ func runVoiceAudition(tts *sherpa.OfflineTts, corpus []string, outputDir string,
 			SpeakerID: speakerID,
 			Samples:   make([]voiceAuditionSample, 0, len(corpus)),
 		}
-		fmt.Printf("\\nГолос %d/9\\n", speakerID)
+		fmt.Printf("\nГолос %d/9\n", speakerID)
 		for phraseIndex, text := range corpus {
 			config := sherpa.GenerationConfig{
 				Sid:          speakerID,
@@ -317,7 +317,7 @@ func runVoiceAudition(tts *sherpa.OfflineTts, corpus []string, outputDir string,
 				RTF:          elapsed.Seconds() / duration,
 				AudioFile:    filename,
 			})
-			fmt.Printf("  [%d/%d] %.1f мс, аудио %.2f с\\n", phraseIndex+1, len(corpus), elapsedMS, duration)
+			fmt.Printf("  [%d/%d] %.1f мс, аудио %.2f с\n", phraseIndex+1, len(corpus), elapsedMS, duration)
 		}
 		report.Speakers = append(report.Speakers, speaker)
 	}
@@ -327,10 +327,10 @@ func runVoiceAudition(tts *sherpa.OfflineTts, corpus []string, outputDir string,
 		return fmt.Errorf("сформировать отчёт прослушивания: %w", err)
 	}
 	reportPath := filepath.Join(outputDir, "voice-audition.json")
-	if err := os.WriteFile(reportPath, append(data, '\\n'), 0o644); err != nil {
+	if err := os.WriteFile(reportPath, append(data, '\n'), 0o644); err != nil {
 		return fmt.Errorf("сохранить отчёт прослушивания: %w", err)
 	}
-	fmt.Printf("\\nГотово. 10 голосов, %d фраз на каждый. Отчёт: %s\\n", len(corpus), reportPath)
+	fmt.Printf("\nГотово. 10 голосов, %d фраз на каждый. Отчёт: %s\n", len(corpus), reportPath)
 	return nil
 }
 
