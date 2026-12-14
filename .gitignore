@@ -3,6 +3,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# Portable build output
+/build/
+/dist/
+*.spec
+
 # Local model assets and app settings
 /models/
 area.json
