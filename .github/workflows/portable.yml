@@ -60,11 +60,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $version = "5.5.3.20260724"
+          $version = "5.4.0.20240606"
           $installer = Join-Path $env:RUNNER_TEMP "tesseract-ocr-w64-setup-$version.exe"
           $extract = Join-Path $env:RUNNER_TEMP "tesseract-extracted"
           $url = "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-$version.exe"
           Invoke-WebRequest -Uri $url -OutFile $installer
+          $expectedSha256 = "C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9"
+          $actualSha256 = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          if ($actualSha256 -ne $expectedSha256) { throw "Tesseract installer SHA-256 mismatch." }
           New-Item -ItemType Directory -Force $extract | Out-Null
           $sevenZip = (Get-Command 7z.exe -ErrorAction Stop).Source
           & $sevenZip x $installer "-o$extract" -y
