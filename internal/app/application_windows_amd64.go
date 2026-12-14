@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"sync"
 
 	"github.com/crazykivi/game-voice-reader/internal/appsettings"
 	"github.com/crazykivi/game-voice-reader/internal/audio"
@@ -19,6 +20,7 @@ import (
 )
 
 type Application struct {
+	closeOnce sync.Once
 	Paths      Paths
 	Settings   appsettings.Settings
 	Voices     *voices.Manager
@@ -126,17 +128,19 @@ func (a *Application) Close() {
 	if a == nil {
 		return
 	}
-	if a.Controller != nil {
-		a.Controller.Pause()
-		a.Controller.Close()
-	}
-	if a.Dialogue != nil {
-		a.Dialogue.Close()
-	}
-	if a.Voice != nil {
-		a.Voice.Close()
-	}
-	if a.Player != nil {
-		a.Player.Close()
-	}
+	a.closeOnce.Do(func() {
+		if a.Controller != nil {
+			a.Controller.Pause()
+			a.Controller.Close()
+		}
+		if a.Dialogue != nil {
+			a.Dialogue.Close()
+		}
+		if a.Voice != nil {
+			a.Voice.Close()
+		}
+		if a.Player != nil {
+			a.Player.Close()
+		}
+	})
 }
