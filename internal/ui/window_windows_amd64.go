@@ -37,6 +37,7 @@ const (
 	idJasonPreview     = 1005
 	idLuciaPreview     = 1006
 	idApply            = 1007
+	idSelectRegion      = 1008
 )
 
 var (
@@ -127,7 +128,7 @@ func Run(application *app.Application) error {
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(title)),
 		wsOverlappedWindow,
-		cwUseDefault, cwUseDefault, 440, 330,
+		cwUseDefault, cwUseDefault, 440, 360,
 		0, 0, instance, 0,
 	)
 	if hwnd == 0 {
@@ -159,16 +160,17 @@ func Run(application *app.Application) error {
 
 func createControls(s *windowState) {
 	addControl(s, "STATIC", "Захват субтитров", 20, 16, 380, 24, 0, 0)
-	addControl(s, "STATIC", "Голос Джейсона", 20, 58, 150, 22, 0, 0)
-	s.jason = addControl(s, "COMBOBOX", "", 180, 54, 90, 180, idJasonVoice, wsTabStop|cbsDropDownList|wsVScroll)
-	addControl(s, "BUTTON", "Прослушать", 285, 54, 115, 28, idJasonPreview, wsTabStop|bsPushButton)
-	addControl(s, "STATIC", "Голос Люсии", 20, 102, 150, 22, 0, 0)
-	s.lucia = addControl(s, "COMBOBOX", "", 180, 98, 90, 180, idLuciaVoice, wsTabStop|cbsDropDownList|wsVScroll)
-	addControl(s, "BUTTON", "Прослушать", 285, 98, 115, 28, idLuciaPreview, wsTabStop|bsPushButton)
-	addControl(s, "BUTTON", "Применить голоса", 180, 142, 220, 30, idApply, wsTabStop|bsPushButton)
-	addControl(s, "BUTTON", "Запустить", 20, 204, 180, 36, idStart, wsTabStop|bsPushButton)
-	addControl(s, "BUTTON", "Пауза", 220, 204, 180, 36, idPause, wsTabStop|bsPushButton)
-	s.status = addControl(s, "STATIC", "Область захвата пока не выбрана", 20, 258, 390, 24, 0, 0)
+	addControl(s, "BUTTON", "Выбрать область экрана", 20, 46, 380, 30, idSelectRegion, wsTabStop|bsPushButton)
+	addControl(s, "STATIC", "Голос Джейсона", 20, 94, 150, 22, 0, 0)
+	s.jason = addControl(s, "COMBOBOX", "", 180, 90, 90, 180, idJasonVoice, wsTabStop|cbsDropDownList|wsVScroll)
+	addControl(s, "BUTTON", "Прослушать", 285, 90, 115, 28, idJasonPreview, wsTabStop|bsPushButton)
+	addControl(s, "STATIC", "Голос Люсии", 20, 138, 150, 22, 0, 0)
+	s.lucia = addControl(s, "COMBOBOX", "", 180, 134, 90, 180, idLuciaVoice, wsTabStop|cbsDropDownList|wsVScroll)
+	addControl(s, "BUTTON", "Прослушать", 285, 134, 115, 28, idLuciaPreview, wsTabStop|bsPushButton)
+	addControl(s, "BUTTON", "Применить голоса", 180, 178, 220, 30, idApply, wsTabStop|bsPushButton)
+	addControl(s, "BUTTON", "Запустить", 20, 228, 180, 36, idStart, wsTabStop|bsPushButton)
+	addControl(s, "BUTTON", "Пауза", 220, 228, 180, 36, idPause, wsTabStop|bsPushButton)
+	s.status = addControl(s, "STATIC", "Область захвата пока не выбрана", 20, 282, 390, 24, 0, 0)
 
 	config := s.application.Voices.Snapshot()
 	for id := 0; id < 10; id++ {
@@ -200,6 +202,19 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmCommand:
 		if s != nil && uint16(wParam>>16) == bnClicked {
 			switch uint16(wParam) {
+			case idSelectRegion:
+				region, err := SelectRegion()
+				if err != nil {
+					showError(hwnd, err.Error())
+					return 0
+				}
+				settings := s.application.Settings
+				settings.Region = region
+				if err := s.application.SaveSettings(settings); err != nil {
+					showError(hwnd, err.Error())
+					return 0
+				}
+				setText(s.status, fmt.Sprintf("Область: %d×%d px", region.Width, region.Height))
 			case idStart:
 				settings := s.application.Settings
 				if !settings.Region.Valid() {
