@@ -23,13 +23,33 @@ const (
 	swShow             = 5
 	cwUseDefault       = 0x80000000
 	wmDestroy          = 0x0002
+	wmSize             = 0x0005
 	wmClose            = 0x0010
 	wmCommand          = 0x0111
 	wmSetFont          = 0x0030
+	wmLButtonDblClk    = 0x0203
+	wmRButtonUp        = 0x0205
+	wmContextMenu      = 0x007B
+	wmApp              = 0x8000
+	wmTrayCallback     = wmApp + 1
+	wmAppError         = wmApp + 2
+	sizeMinimized      = 1
 	cbAddString        = 0x0143
 	cbSetCurSel        = 0x014E
 	cbGetCurSel        = 0x0147
 	bnClicked          = 0
+	trayID             = 1
+	nimAdd             = 0
+	nimDelete          = 2
+	nifMessage         = 1
+	nifIcon            = 2
+	nifTip             = 4
+	tpmRightButton     = 0x0002
+	tpmReturnCommand   = 0x0100
+	menuRestore        = 2001
+	menuStart          = 2002
+	menuPause          = 2003
+	menuExit           = 2004
 	idStart            = 1001
 	idPause            = 1002
 	idJasonVoice       = 1003
@@ -52,6 +72,16 @@ var (
 	procTranslateMessage = user32.NewProc("TranslateMessage")
 	procDispatchMessage  = user32.NewProc("DispatchMessageW")
 	procPostQuitMessage  = user32.NewProc("PostQuitMessage")
+	procPostMessage      = user32.NewProc("PostMessageW")
+	procDestroyWindow    = user32.NewProc("DestroyWindow")
+	procLoadIcon         = user32.NewProc("LoadIconW")
+	procShellNotifyIcon  = syscall.NewLazyDLL("shell32.dll").NewProc("Shell_NotifyIconW")
+	procCreatePopupMenu  = user32.NewProc("CreatePopupMenu")
+	procAppendMenu       = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu   = user32.NewProc("TrackPopupMenu")
+	procDestroyMenu      = user32.NewProc("DestroyMenu")
+	procSetForeground    = user32.NewProc("SetForegroundWindow")
+	procGetCursorPos     = user32.NewProc("GetCursorPos")
 	procSendMessage      = user32.NewProc("SendMessageW")
 	procSetWindowText    = user32.NewProc("SetWindowTextW")
 	procMessageBox       = user32.NewProc("MessageBoxW")
@@ -88,6 +118,24 @@ type windowClass struct {
 	IconSmall  uintptr
 }
 
+type trayIconData struct {
+	Size           uint32
+	Window         uintptr
+	ID             uint32
+	Flags          uint32
+	CallbackMessage uint32
+	Icon           uintptr
+	Tip            [128]uint16
+	State          uint32
+	StateMask      uint32
+	Info           [256]uint16
+	TimeoutVersion uint32
+	InfoTitle      [64]uint16
+	InfoFlags      uint32
+	GUID           [16]byte
+	BalloonIcon    uintptr
+}
+
 type windowState struct {
 	application *app.Application
 	window      uintptr
@@ -95,6 +143,10 @@ type windowState struct {
 	lucia       uintptr
 	status      uintptr
 	font        uintptr
+	tray        trayIconData
+	trayAdded   bool
+	uiErrors    chan error
+	closed      bool
 }
 
 func Run(application *app.Application) error {
@@ -121,7 +173,7 @@ func Run(application *app.Application) error {
 		return fmt.Errorf("RegisterClassExW: %v", err)
 	}
 
-	state := &windowState{application: application}
+	state := &windowState{application: application, uiErrors: make(chan error, 16)}
 	activeState = state
 	hwnd, _, err := procCreateWindowEx.Call(
 		0,
@@ -138,6 +190,12 @@ func Run(application *app.Application) error {
 	state.window = hwnd
 	state.font, _, _ = procGetStockObject.Call(17)
 	createControls(state)
+	if err := addTrayIcon(state); err != nil {
+		activeState = nil
+		procDestroyWindow.Call(hwnd)
+		return fmt.Errorf("add system tray icon: %w", err)
+	}
+	go watchControllerErrors(state)
 	procShowWindow.Call(hwnd, swShow)
 	procUpdateWindow.Call(hwnd)
 
@@ -199,6 +257,31 @@ func addControl(s *windowState, className, text string, x, y, width, height, id 
 func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	s := activeState
 	switch msg {
+	case wmSize:
+		if s != nil && wParam == sizeMinimized {
+			procShowWindow.Call(hwnd, 0)
+		}
+		return 0
+	case wmTrayCallback:
+		if s != nil {
+			event := uint32(lParam & 0xffff)
+			if event == wmLButtonDblClk {
+				restoreWindow(s)
+			} else if event == wmRButtonUp || event == wmContextMenu {
+				showTrayMenu(s)
+			}
+		}
+		return 0
+	case wmAppError:
+		if s != nil {
+			select {
+			case err := <-s.uiErrors:
+				setText(s.status, "Ошибка runtime")
+				showError(hwnd, err.Error())
+			default:
+			}
+		}
+		return 0
 	case wmCommand:
 		if s != nil && uint16(wParam>>16) == bnClicked {
 			switch uint16(wParam) {
@@ -257,11 +340,14 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmClose:
 		if s != nil {
-			s.application.Close()
+			procShowWindow.Call(hwnd, 0)
 		}
-		procPostQuitMessage.Call(0)
 		return 0
 	case wmDestroy:
+		if s != nil {
+			removeTrayIcon(s)
+			closeApplication(s)
+		}
 		procPostQuitMessage.Call(0)
 		return 0
 	}
@@ -277,7 +363,7 @@ func preview(s *windowState, combo uintptr) {
 	}
 	go func() {
 		if err := s.application.PreviewVoice(id); err != nil {
-			showError(s.window, err.Error())
+			postUIError(s, err)
 		}
 	}()
 }
@@ -300,4 +386,120 @@ func showError(hwnd uintptr, value string) {
 
 func durationMillis(value int) time.Duration {
 	return time.Duration(value) * time.Millisecond
+}
+
+func addTrayIcon(s *windowState) error {
+	s.tray = trayIconData{
+		Size:            uint32(unsafe.Sizeof(trayIconData{})),
+		Window:          s.window,
+		ID:              trayID,
+		Flags:           nifMessage | nifIcon | nifTip,
+		CallbackMessage: wmTrayCallback,
+	}
+	icon, _, callErr := procLoadIcon.Call(0, 32512)
+	if icon == 0 {
+		return fmt.Errorf("LoadIconW: %v", callErr)
+	}
+	s.tray.Icon = icon
+	tip, _ := syscall.UTF16FromString("Game Voice Reader")
+	copy(s.tray.Tip[:], tip)
+	ok, _, callErr := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&s.tray)))
+	if ok == 0 {
+		return fmt.Errorf("Shell_NotifyIconW(NIM_ADD): %v", callErr)
+	}
+	s.trayAdded = true
+	return nil
+}
+
+func removeTrayIcon(s *windowState) {
+	if s == nil || !s.trayAdded {
+		return
+	}
+	procShellNotifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(&s.tray)))
+	s.trayAdded = false
+}
+
+func restoreWindow(s *windowState) {
+	if s == nil || s.window == 0 {
+		return
+	}
+	procShowWindow.Call(s.window, swShow)
+	procSetForeground.Call(s.window)
+}
+
+func showTrayMenu(s *windowState) {
+	menu, _, _ := procCreatePopupMenu.Call()
+	if menu == 0 {
+		return
+	}
+	defer procDestroyMenu.Call(menu)
+	appendMenuItem(menu, menuRestore, "Открыть")
+	appendMenuItem(menu, menuStart, "Запустить")
+	appendMenuItem(menu, menuPause, "Пауза")
+	appendMenuItem(menu, menuExit, "Выход")
+	procSetForeground.Call(s.window)
+	var cursor point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
+	selected, _, _ := procTrackPopupMenu.Call(menu, tpmRightButton|tpmReturnCommand, uintptr(cursor.X), uintptr(cursor.Y), 0, s.window, 0)
+	switch selected {
+	case menuRestore:
+		restoreWindow(s)
+	case menuStart:
+		startCapture(s)
+	case menuPause:
+		pauseCapture(s)
+	case menuExit:
+		procDestroyWindow.Call(s.window)
+	}
+}
+
+func appendMenuItem(menu uintptr, id int, label string) {
+	text, _ := syscall.UTF16PtrFromString(label)
+	procAppendMenu.Call(menu, 0, uintptr(id), uintptr(unsafe.Pointer(text)))
+}
+
+func startCapture(s *windowState) {
+	settings := s.application.Settings
+	if !settings.Region.Valid() {
+		showError(s.window, "Сначала выберите область экрана.")
+		return
+	}
+	if err := s.application.Controller.Start(settings.Region, durationMillis(settings.CaptureMillis)); err != nil {
+		showError(s.window, err.Error())
+		return
+	}
+	setText(s.status, "Захват и распознавание запущены")
+}
+
+func pauseCapture(s *windowState) {
+	s.application.Controller.Pause()
+	if s.application.Player != nil {
+		s.application.Player.StopAll()
+	}
+	setText(s.status, "Захват приостановлен")
+}
+
+func closeApplication(s *windowState) {
+	if s == nil || s.closed {
+		return
+	}
+	s.closed = true
+	s.application.Close()
+}
+
+func watchControllerErrors(s *windowState) {
+	for err := range s.application.Controller.Errors() {
+		postUIError(s, err)
+	}
+}
+
+func postUIError(s *windowState, err error) {
+	if s == nil || err == nil || s.window == 0 {
+		return
+	}
+	select {
+	case s.uiErrors <- err:
+		procPostMessage.Call(s.window, wmAppError, 0, 0)
+	default:
+	}
 }
