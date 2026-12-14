@@ -50,6 +50,28 @@ type sampleResult struct {
 	AudioFiles        []string  `json:"audio_files"`
 }
 
+type voiceAuditionSample struct {
+	Text         string  `json:"text"`
+	SynthesisMS  float64 `json:"synthesis_ms"`
+	AudioSeconds float64 `json:"audio_seconds"`
+	RTF          float64 `json:"rtf"`
+	AudioFile    string  `json:"audio_file"`
+}
+
+type voiceAuditionSpeaker struct {
+	SpeakerID int                   `json:"speaker_id"`
+	Samples   []voiceAuditionSample `json:"samples"`
+}
+
+type voiceAuditionReport struct {
+	GeneratedAt string                 `json:"generated_at"`
+	Model       string                 `json:"model"`
+	Language    string                 `json:"language"`
+	Threads     int                    `json:"threads"`
+	NumSteps    int                    `json:"num_steps"`
+	Speakers    []voiceAuditionSpeaker `json:"speakers"`
+}
+
 type benchmarkReport struct {
 	GeneratedAt         string         `json:"generated_at"`
 	Model               string         `json:"model"`
@@ -72,15 +94,16 @@ func main() {
 	threads := flag.Int("threads", 1, "число потоков sherpa-onnx")
 	speakerID := flag.Int("speaker-id", 0, "ID голоса Supertonic (0–9)")
 	numSteps := flag.Int("steps", 8, "число шагов генерации Supertonic")
+	voiceAudition := flag.Bool("voice-audition", false, "сгенерировать сравнительные WAV для всех 10 голосов")
 	flag.Parse()
 
-	if err := run(*modelDir, *outputDir, *corpusPath, *iterations, *threads, *speakerID, *numSteps); err != nil {
+	if err := run(*modelDir, *outputDir, *corpusPath, *iterations, *threads, *speakerID, *numSteps, *voiceAudition); err != nil {
 		fmt.Fprintln(os.Stderr, "Ошибка:", err)
 		os.Exit(1)
 	}
 }
 
-func run(modelDir, outputDir, corpusPath string, iterations, threads, speakerID, numSteps int) error {
+func run(modelDir, outputDir, corpusPath string, iterations, threads, speakerID, numSteps int, voiceAudition bool) error {
 	if modelDir == "" {
 		return errors.New("укажи -model-dir")
 	}
@@ -152,6 +175,10 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads, speakerID,
 		return errors.New("sherpa-onnx не смог загрузить модель")
 	}
 	defer sherpa.DeleteOfflineTts(tts)
+
+	if voiceAudition {
+		return runVoiceAudition(tts, corpus, outputDir, threads, numSteps)
+	}
 
 	afterLoad := readProcessMemory()
 	report := benchmarkReport{
@@ -241,6 +268,68 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads, speakerID,
 
 	fmt.Printf("\nГотово. Отчёт: %s\n", reportPath)
 	fmt.Printf("Пиковый working set: %.1f MiB\n", float64(report.PeakWorkingSetBytes)/(1024*1024))
+	return nil
+}
+
+func runVoiceAudition(tts *sherpa.OfflineTts, corpus []string, outputDir string, threads, numSteps int) error {
+	report := voiceAuditionReport{
+		GeneratedAt: time.Now().Format(time.RFC3339),
+		Model:       "supertonic-3-tts-int8",
+		Language:    "ru",
+		Threads:     threads,
+		NumSteps:    numSteps,
+		Speakers:    make([]voiceAuditionSpeaker, 0, 10),
+	}
+
+	for speakerID := 0; speakerID < 10; speakerID++ {
+		speaker := voiceAuditionSpeaker{
+			SpeakerID: speakerID,
+			Samples:   make([]voiceAuditionSample, 0, len(corpus)),
+		}
+		fmt.Printf("\nГолос %d/10\n", speakerID+1)
+		for phraseIndex, text := range corpus {
+			config := sherpa.GenerationConfig{
+				Sid:          speakerID,
+				NumSteps:     numSteps,
+				Speed:        1.0,
+				SilenceScale: 0.2,
+				Extra:        json.RawMessage(`{"lang":"ru"}`),
+			}
+			started := time.Now()
+			audio := tts.GenerateWithConfig(text, &config, nil)
+			elapsed := time.Since(started)
+			if audio == nil || len(audio.Samples) == 0 || audio.SampleRate <= 0 {
+				return fmt.Errorf("пустой результат синтеза: голос %d, фраза %d", speakerID, phraseIndex+1)
+			}
+
+			duration := float64(len(audio.Samples)) / float64(audio.SampleRate)
+			filename := fmt.Sprintf("speaker-%02d-phrase-%02d.wav", speakerID, phraseIndex+1)
+			audioPath := filepath.Join(outputDir, filename)
+			if !audio.Save(audioPath) {
+				return fmt.Errorf("не удалось сохранить WAV: %s", audioPath)
+			}
+			elapsedMS := float64(elapsed.Microseconds()) / 1000
+			speaker.Samples = append(speaker.Samples, voiceAuditionSample{
+				Text:         text,
+				SynthesisMS:  elapsedMS,
+				AudioSeconds: duration,
+				RTF:          elapsed.Seconds() / duration,
+				AudioFile:    filename,
+			})
+			fmt.Printf("  [%d/%d] %.1f мс, аудио %.2f с\n", phraseIndex+1, len(corpus), elapsedMS, duration)
+		}
+		report.Speakers = append(report.Speakers, speaker)
+	}
+
+	data, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("сформировать отчёт прослушивания: %w", err)
+	}
+	reportPath := filepath.Join(outputDir, "voice-audition.json")
+	if err := os.WriteFile(reportPath, append(data, '\n'), 0o644); err != nil {
+		return fmt.Errorf("сохранить отчёт прослушивания: %w", err)
+	}
+	fmt.Printf("\nГотово. 10 голосов, %d фраз на каждый. Отчёт: %s\n", len(corpus), reportPath)
 	return nil
 }
 
