@@ -77,6 +77,7 @@ jobs:
           test -d "$dll_dir"
 
           mkdir -p build/tts-libs
+          cp "$dll_dir"/*.dll build/
           cp "$dll_dir"/*.dll build/tts-libs/
           pushd build/tts-libs
           gendef sherpa-onnx-c-api.dll
@@ -86,5 +87,6 @@ jobs:
           popd
 
           export CGO_LDFLAGS="-L$PWD/build/tts-libs"
+          export PATH="$PWD/build:$PWD/build/tts-libs:$PATH"
           go test ./...
           go build -trimpath -ldflags="-s -w" -o build/GameVoiceReader.exe ./cmd/game-voice-reader
