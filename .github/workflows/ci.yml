@@ -53,5 +53,35 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build
-        run: go build -trimpath -ldflags="-s -w" -o build/GameVoiceReader.exe ./cmd/game-voice-reader
+      - name: Set up MinGW UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-tools
+
+      - name: Build native TTS and application
+        shell: msys2 {0}
+        env:
+          CGO_ENABLED: "1"
+          CC: gcc
+        run: |
+          set -euo pipefail
+          go mod download
+
+          module_cache="$(go env GOMODCACHE)"
+          dll_dir="$module_cache/github.com/k2-fsa/sherpa-onnx-go-windows/v2@v2.0.4/lib/x86_64-pc-windows-gnu"
+          test -d "$dll_dir"
+
+          mkdir -p build/tts-libs
+          cp "$dll_dir"/*.dll build/tts-libs/
+          pushd build/tts-libs
+          gendef sherpa-onnx-c-api.dll
+          gendef onnxruntime.dll
+          dlltool -d sherpa-onnx-c-api.def -l libsherpa-onnx-c-api.dll.a -D sherpa-onnx-c-api.dll
+          dlltool -d onnxruntime.def -l libonnxruntime.dll.a -D onnxruntime.dll
+          popd
+
+          export CGO_LDFLAGS="-L$PWD/build/tts-libs"
+          go test ./...
+          go build -trimpath -ldflags="-s -w" -o build/GameVoiceReader.exe ./cmd/game-voice-reader
