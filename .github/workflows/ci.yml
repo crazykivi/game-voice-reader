@@ -24,6 +24,22 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python test dependencies
+        run: python -m pip install numpy pytest
+
+      - name: Compile Python runtime
+        run: python -m compileall -q python_engine/gvr
+
+      - name: Test Python runtime
+        run: python -m pytest python_engine/tests -q
+        env:
+          PYTHONPATH: python_engine
+
       - name: Download Go modules
         run: go mod download
 
