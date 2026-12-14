@@ -1,75 +1,84 @@
 # Проверка локального TTS на Windows
 
-Экспериментальная утилита \`cmd/tts-bench\` проверяет синтез русской речи через Go API sherpa-onnx и модель Supertonic 3 INT8. Она изолирована от основного приложения и не участвует в обычной сборке \`cmd/game-voice-reader\`.
+Экспериментальная утилита `cmd/tts-bench` проверяет синтез русской речи через Go API sherpa-onnx и модель Supertonic 3 INT8. Она изолирована от основного приложения и не участвует в обычной сборке `cmd/game-voice-reader`.
 
 ## Почему Supertonic 3
 
 В sherpa-onnx 2.x убрали встроенную фонемизацию eSpeak. Для Piper VITS теперь требуется отдельный фонемизатор или собственный лексикон. Официальная Go-обвязка Piper phonemize существует, но распространяется под GPL-3.0-or-later, что создаёт отдельный лицензионный вопрос для приложения.
 
-Supertonic 3 поддерживает русский язык напрямую через параметр \`lang: ru\`, без отдельного фонемизатора. Это позволяет сначала проверить полноценный путь Go + sherpa-onnx без Python/PyTorch и без дополнительной GPL-зависимости. Модель Supertonic 3 распространяется по OpenRAIL-M; перед распространением модели вместе с приложением нужно включить лицензию и её use-based restrictions.
+Supertonic 3 поддерживает русский язык напрямую через параметр `lang: ru`, без отдельного фонемизатора. Это позволяет сначала проверить полноценный путь Go + sherpa-onnx без Python/PyTorch и без дополнительной GPL-зависимости. Модель Supertonic 3 распространяется по OpenRAIL-M; перед распространением модели вместе с приложением нужно включить лицензию и её use-based restrictions.
 
 ## Что потребуется
 
 - Windows x64.
-- Go версии, указанной в корневом \`go.mod\`.
-- CGO и GCC из MinGW-w64, настроенный в \`PATH\`.
+- Go версии, указанной в корневом `go.mod`.
+- CGO и GCC из MinGW-w64, настроенный в `PATH`.
 - DLL из Windows GNU-пакета sherpa-onnx.
 - Модель Supertonic 3, скачиваемая отдельной командой.
 
-Важно: sherpa-onnx Go API требует CGO. Windows-библиотека sherpa-onnx собрана для ABI \`x86_64-pc-windows-gnu\`, поэтому одного MSVC из Visual Studio Build Tools недостаточно. Для этого spike нужен совместимый MinGW-w64 GCC. Основная программа не импортирует sherpa-onnx и по-прежнему собирается отдельно.
+Важно: sherpa-onnx Go API требует CGO. Windows-библиотека sherpa-onnx собрана для ABI `x86_64-pc-windows-gnu`, поэтому одного MSVC из Visual Studio Build Tools недостаточно. Для этого spike нужен совместимый MinGW-w64 GCC. Основная программа не импортирует sherpa-onnx и по-прежнему собирается отдельно.
 
 ## Подготовка модели
 
 Из корня репозитория:
 
-\`\`\`powershell
+```powershell
 .\scripts\download-tts-model.ps1
-\`\`\`
+```
 
 Скрипт скачивает официальный архив sherpa-onnx и распаковывает его в:
 
-\`\`\`text
+```text
 models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/
-\`\`\`
+```
 
 Загрузка выполняется только по явному запуску скрипта. Приложение и benchmark ничего не скачивают автоматически.
 
 ## Сборка benchmark
 
-\`\`\`powershell
+```powershell
 $env:CGO_ENABLED = "1"
+
 New-Item -ItemType Directory -Path .\build -Force | Out-Null
+
 Push-Location .\cmd\tts-bench
 go mod tidy
 go build -o ..\..\build\tts-bench.exe .
 Pop-Location
-\`\`\`
+```
 
 Скопируй DLL из Windows GNU-пакета рядом с exe:
 
-\`\`\`powershell
+```powershell
 $moduleCache = go env GOMODCACHE
 $dllDir = Join-Path $moduleCache "github.com/k2-fsa/sherpa-onnx-go-windows/v2@v2.0.4/lib/x86_64-pc-windows-gnu"
-Copy-Item (Join-Path $dllDir "*.dll") .\build\ -Force
-\`\`\`
 
-Если загрузчик Windows не находит DLL, проверь, что все DLL из указанного каталога лежат рядом с \`tts-bench.exe\`.
+Copy-Item (Join-Path $dllDir "*.dll") .\build\ -Force
+```
+
+Если загрузчик Windows не находит DLL, проверь, что все DLL из указанного каталога лежат рядом с `tts-bench.exe`.
 
 ## Запуск
 
-\`\`\`powershell
-.\build\tts-bench.exe -model-dir .\models\tts\sherpa-onnx-supertonic-3-tts-int8-2026-05-11 -output-dir .\tts-bench-output -iterations 3 -threads 1 -speaker-id 0 -steps 8
-\`\`\`
+```powershell
+.\build\tts-bench.exe `
+    -model-dir .\models\tts\sherpa-onnx-supertonic-3-tts-int8-2026-05-11 `
+    -output-dir .\tts-bench-output `
+    -iterations 3 `
+    -threads 1 `
+    -speaker-id 0 `
+    -steps 8
+```
 
 Параметры:
 
-- \`-model-dir\` — каталог модели, обязательный.
-- \`-output-dir\` — каталог WAV и JSON-отчёта.
-- \`-iterations\` — число генераций одной фразы, включая первый запуск.
-- \`-threads\` — число потоков вычислений, по умолчанию 1.
-- \`-speaker-id\` — ID голоса Supertonic от 0 до 9.
-- \`-steps\` — число шагов генерации, по умолчанию 8.
-- \`-corpus\` — необязательный UTF-8 файл с одной фразой на строку. Пустые строки и строки с \`#\` в начале игнорируются.
+- `-model-dir` — каталог модели, обязательный.
+- `-output-dir` — каталог WAV и JSON-отчёта.
+- `-iterations` — число генераций одной фразы, включая первый запуск.
+- `-threads` — число потоков вычислений, по умолчанию 1.
+- `-speaker-id` — ID голоса Supertonic от 0 до 9.
+- `-steps` — число шагов генерации, по умолчанию 8.
+- `-corpus` — необязательный UTF-8 файл с одной фразой на строку. Пустые строки и строки с `#` в начале игнорируются.
 
 Встроенный корпус содержит пять одинаковых тестовых фраз для повторяемости сравнения.
 
@@ -83,7 +92,7 @@ Copy-Item (Join-Path $dllDir "*.dll") .\build\ -Force
 
 RTF меньше 1 означает, что синтез быстрее длительности готовой речи. Измерения относятся к конкретному компьютеру и окружению; результаты нельзя переносить на другие системы без повторного запуска.
 
-Файлы \`phrase-XX-run-YY.wav\` нужны для субъективной оценки звучания. \`results.json\` содержит числовые метрики. Benchmark не воспроизводит звук и не выбирает движок автоматически.
+Файлы `phrase-XX-run-YY.wav` нужны для субъективной оценки звучания. `results.json` содержит числовые метрики. Benchmark не воспроизводит звук и не выбирает движок автоматически.
 
 ## Ограничения эксперимента
 
