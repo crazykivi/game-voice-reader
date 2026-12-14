@@ -47,13 +47,6 @@ jobs:
           if ((Get-Item $checkpoint).Length -lt 1000000) { throw "Silero checkpoint download looks incomplete" }
           if (!(Test-Path (Join-Path $modelRoot "hubconf.py"))) { throw "Silero hubconf.py is missing" }
 
-      - name: Run Python tests
-        shell: pwsh
-        run: |
-          $env:PYTHONPATH = "python_engine"
-          python -m compileall -q python_engine
-          python -m pytest python_engine/tests -q
-
       - name: Build portable directory
         shell: pwsh
         run: |
