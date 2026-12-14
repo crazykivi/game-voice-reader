@@ -77,7 +77,8 @@ jobs:
           echo "Go executable: $(command -v go)"
           go version
 
-          echo "Downloading Go modules..."
+          echo "Resolving Windows-specific module dependencies..."
+          go mod tidy
           go mod download all
 
           module_dir="$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-windows/v2)"
