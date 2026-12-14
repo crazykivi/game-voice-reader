@@ -57,10 +57,12 @@ var (
 	procMessageBox         = user32.NewProc("MessageBoxW")
 	procGetStockObject     = syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject")
 	procGetModuleHandle    = kernel32.NewProc("GetModuleHandleW")
-	windowCallback      = syscall.NewCallback(windowProc)
 )
 
-var activeState *windowState
+var (
+	windowCallback = syscall.NewCallback(windowProc)
+	activeState    *windowState
+)
 
 type point struct{ X, Y int32 }
 type message struct {
