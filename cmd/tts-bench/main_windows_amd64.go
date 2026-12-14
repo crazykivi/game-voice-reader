@@ -41,41 +41,46 @@ type memorySnapshot struct {
 }
 
 type sampleResult struct {
-	Text                  string    `json:"text"`
-	FirstSynthesisMS      float64   `json:"first_synthesis_ms"`
-	FirstAudioSeconds     float64   `json:"first_audio_seconds"`
-	FirstRTF              float64   `json:"first_rtf"`
-	WarmSynthesisMS       []float64 `json:"warm_synthesis_ms,omitempty"`
-	WarmAverageRTF        float64   `json:"warm_average_rtf,omitempty"`
-	AudioFiles            []string  `json:"audio_files"`
+	Text              string    `json:"text"`
+	FirstSynthesisMS  float64   `json:"first_synthesis_ms"`
+	FirstAudioSeconds float64   `json:"first_audio_seconds"`
+	FirstRTF          float64   `json:"first_rtf"`
+	WarmSynthesisMS   []float64 `json:"warm_synthesis_ms,omitempty"`
+	WarmAverageRTF    float64   `json:"warm_average_rtf,omitempty"`
+	AudioFiles        []string  `json:"audio_files"`
 }
 
 type benchmarkReport struct {
-	GeneratedAt          string          `json:"generated_at"`
-	Model                string          `json:"model"`
-	Threads              int             `json:"threads"`
-	Iterations           int             `json:"iterations"`
-	LoadTimeMS           float64         `json:"load_time_ms"`
-	MemoryAfterLoad      memorySnapshot  `json:"memory_after_load"`
-	PeakWorkingSetBytes  uint64          `json:"peak_working_set_bytes"`
-	Samples              []sampleResult  `json:"samples"`
+	GeneratedAt         string         `json:"generated_at"`
+	Model               string         `json:"model"`
+	Language            string         `json:"language"`
+	SpeakerID           int            `json:"speaker_id"`
+	NumSteps            int            `json:"num_steps"`
+	Threads             int            `json:"threads"`
+	Iterations          int            `json:"iterations"`
+	LoadTimeMS          float64        `json:"load_time_ms"`
+	MemoryAfterLoad     memorySnapshot `json:"memory_after_load"`
+	PeakWorkingSetBytes uint64         `json:"peak_working_set_bytes"`
+	Samples             []sampleResult `json:"samples"`
 }
 
 func main() {
-	modelDir := flag.String("model-dir", "", "каталог распакованной модели Ruslan")
+	modelDir := flag.String("model-dir", "", "каталог распакованной модели Supertonic 3")
 	outputDir := flag.String("output-dir", "tts-bench-output", "каталог WAV и results.json")
 	corpusPath := flag.String("corpus", "", "необязательный UTF-8 файл: одна фраза на строку")
 	iterations := flag.Int("iterations", 3, "число генераций каждой фразы, включая первый запуск")
 	threads := flag.Int("threads", 1, "число потоков sherpa-onnx")
+	speakerID := flag.Int("speaker-id", 0, "ID голоса Supertonic (0–9)")
+	numSteps := flag.Int("steps", 8, "число шагов генерации Supertonic")
 	flag.Parse()
 
-	if err := run(*modelDir, *outputDir, *corpusPath, *iterations, *threads); err != nil {
+	if err := run(*modelDir, *outputDir, *corpusPath, *iterations, *threads, *speakerID, *numSteps); err != nil {
 		fmt.Fprintln(os.Stderr, "Ошибка:", err)
 		os.Exit(1)
 	}
 }
 
-func run(modelDir, outputDir, corpusPath string, iterations, threads int) error {
+func run(modelDir, outputDir, corpusPath string, iterations, threads, speakerID, numSteps int) error {
 	if modelDir == "" {
 		return errors.New("укажи -model-dir")
 	}
@@ -85,16 +90,32 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads int) error 
 	if threads < 1 {
 		return errors.New("-threads должен быть не меньше 1")
 	}
+	if speakerID < 0 || speakerID > 9 {
+		return errors.New("-speaker-id должен быть в диапазоне 0–9")
+	}
+	if numSteps < 1 {
+		return errors.New("-steps должен быть не меньше 1")
+	}
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return fmt.Errorf("создать каталог результатов: %w", err)
 	}
 
-	modelPath := filepath.Join(modelDir, "ru_RU-ruslan-medium.onnx")
-	tokensPath := filepath.Join(modelDir, "tokens.txt")
-	for _, path := range []string{modelPath, tokensPath} {
+	files := map[string]string{
+		"duration_predictor": "duration_predictor.int8.onnx",
+		"text_encoder":       "text_encoder.int8.onnx",
+		"vector_estimator":   "vector_estimator.int8.onnx",
+		"vocoder":            "vocoder.int8.onnx",
+		"tts_json":           "tts.json",
+		"unicode_indexer":    "unicode_indexer.bin",
+		"voice_style":        "voice.bin",
+	}
+	paths := make(map[string]string, len(files))
+	for key, filename := range files {
+		path := filepath.Join(modelDir, filename)
 		if _, err := os.Stat(path); err != nil {
 			return fmt.Errorf("не найден файл модели %q: %w", path, err)
 		}
+		paths[key] = path
 	}
 
 	corpus, err := loadCorpus(corpusPath)
@@ -107,21 +128,23 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads int) error 
 
 	config := sherpa.OfflineTtsConfig{
 		Model: sherpa.OfflineTtsModelConfig{
-			Vits: sherpa.OfflineTtsVitsModelConfig{
-				Model:       modelPath,
-				Tokens:      tokensPath,
-				DataDir:     filepath.Join(modelDir, "espeak-ng-data"),
-				LengthScale: 1.0,
+			Supertonic: sherpa.OfflineTtsSupertonicModelConfig{
+				DurationPredictor: paths["duration_predictor"],
+				TextEncoder:       paths["text_encoder"],
+				VectorEstimator:   paths["vector_estimator"],
+				Vocoder:           paths["vocoder"],
+				TtsJson:           paths["tts_json"],
+				UnicodeIndexer:    paths["unicode_indexer"],
+				VoiceStyle:        paths["voice_style"],
 			},
 			NumThreads: threads,
 			Provider:   "cpu",
 			Debug:      0,
 		},
 		MaxNumSentences: 1,
-		SilenceScale:    0.2,
 	}
 
-	fmt.Printf("Загрузка модели: %s\n", modelPath)
+	fmt.Printf("Загрузка Supertonic 3: %s\n", modelDir)
 	loadStarted := time.Now()
 	tts := sherpa.NewOfflineTts(&config)
 	loadTime := time.Since(loadStarted)
@@ -132,14 +155,17 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads int) error 
 
 	afterLoad := readProcessMemory()
 	report := benchmarkReport{
-		GeneratedAt:     time.Now().Format(time.RFC3339),
-		Model:           "vits-piper-ru_RU-ruslan-medium",
-		Threads:         threads,
-		Iterations:      iterations,
-		LoadTimeMS:      float64(loadTime.Microseconds()) / 1000,
-		MemoryAfterLoad: afterLoad,
+		GeneratedAt:         time.Now().Format(time.RFC3339),
+		Model:               "supertonic-3-tts-int8",
+		Language:            "ru",
+		SpeakerID:           speakerID,
+		NumSteps:            numSteps,
+		Threads:             threads,
+		Iterations:          iterations,
+		LoadTimeMS:          float64(loadTime.Microseconds()) / 1000,
+		MemoryAfterLoad:     afterLoad,
 		PeakWorkingSetBytes: afterLoad.PeakWorkingSetBytes,
-		Samples:         make([]sampleResult, 0, len(corpus)),
+		Samples:             make([]sampleResult, 0, len(corpus)),
 	}
 
 	fmt.Printf("Модель загружена за %.1f мс; RAM процесса: %.1f MiB\n",
@@ -147,17 +173,19 @@ func run(modelDir, outputDir, corpusPath string, iterations, threads int) error 
 
 	for sampleIndex, text := range corpus {
 		result := sampleResult{
-			Text:       text,
+			Text:            text,
 			WarmSynthesisMS: make([]float64, 0, iterations-1),
-			AudioFiles: make([]string, 0, iterations),
+			AudioFiles:      make([]string, 0, iterations),
 		}
 		var warmRTFSum float64
 
 		for iteration := 0; iteration < iterations; iteration++ {
 			generationConfig := sherpa.GenerationConfig{
-				Sid:          0,
+				Sid:          speakerID,
+				NumSteps:     numSteps,
 				Speed:        1.0,
 				SilenceScale: 0.2,
+				Extra:        json.RawMessage(`{"lang":"ru"}`),
 			}
 
 			started := time.Now()
