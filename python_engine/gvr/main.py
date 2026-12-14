@@ -52,7 +52,6 @@ def load_model(config):
         raise FileNotFoundError("Неполный offline-комплект Silero; отсутствуют: " + ", ".join(missing))
     torch.set_grad_enabled(False)
     model, _ = torch.hub.load(str(model_root), model="silero_tts", language="ru", speaker="v5_6_ru", source="local")
-    model.eval(); model.to(torch.device("cuda" if torch.cuda.is_available() else "cpu"))
     with torch.inference_mode():
         model.apply_tts(text="Тест.", speaker="eugene", sample_rate=SAMPLE_RATE)
     return model
