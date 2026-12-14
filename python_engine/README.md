@@ -10,7 +10,7 @@ This directory contains the local Python runtime restored from the original work
 
 ## Portable Windows build
 
-The `Python portable package` workflow builds a Windows x64 **directory-based** distribution. It includes the Python runtime, CPU PyTorch, native dependencies, OCR integration, Silero source files and the Russian model checkpoint. The build runs a smoke test that imports the packaged dependencies, loads the local model and synthesizes a short Russian phrase.
+The `Portable Windows package` workflow (job `Build portable Python x64`) builds a Windows x64 **directory-based** distribution. It includes the Python runtime, CPU PyTorch, native dependencies, OCR integration, Silero source files and the Russian model checkpoint. The build runs a smoke test that imports the packaged dependencies, loads the local model and synthesizes a short Russian phrase.
 
 The resulting archive is published as the GitHub Actions artifact `GameVoiceReader-portable-windows-x64`. Extract the archive and launch `GameVoiceReader.exe`. Keep the complete folder together; do not move the executable out of it.
 
