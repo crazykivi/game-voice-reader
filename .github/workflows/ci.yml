@@ -36,6 +36,10 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Test TTS benchmark fallback
+        working-directory: cmd/tts-bench
+        run: go test ./...
+
   build-windows:
     name: Build Windows x64
     runs-on: windows-latest
