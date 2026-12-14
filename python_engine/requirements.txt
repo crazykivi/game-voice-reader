@@ -4,5 +4,7 @@ mss>=9,<11
 sounddevice>=0.4.7,<1
 keyboard>=0.13.5,<1
 winocr>=0.0.10,<1
+omegaconf>=2.3,<3
+PyYAML>=6,<7
 pytest>=8,<9
-# Install PyTorch separately from the official Windows CPU/CUDA wheel selector.
+# PyTorch CPU is installed separately by the portable build workflow.
