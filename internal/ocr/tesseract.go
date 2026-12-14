@@ -87,7 +87,7 @@ func newRecognizer(config Config, runner commandRunner) (*Recognizer, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), config.Timeout)
 	defer cancel()
 
-	output, err := runner.Run(ctx, config.Executable, recognizer.baseArgs("--list-langs"), nil)
+	output, err := runner.Run(ctx, config.Executable, recognizer.baseArgs([]string{"--list-langs"}), nil)
 	if err != nil {
 		return nil, fmt.Errorf("check Tesseract languages: %w", err)
 	}
