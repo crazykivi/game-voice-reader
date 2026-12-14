@@ -64,11 +64,11 @@ type voiceAuditionSpeaker struct {
 }
 
 type voiceAuditionReport struct {
-	GeneratedAt string                `json:"generated_at"`
-	Model       string                `json:"model"`
-	Language    string                `json:"language"`
-	Threads     int                   `json:"threads"`
-	NumSteps    int                   `json:"num_steps"`
+	GeneratedAt string                 `json:"generated_at"`
+	Model       string                 `json:"model"`
+	Language    string                 `json:"language"`
+	Threads     int                    `json:"threads"`
+	NumSteps    int                    `json:"num_steps"`
 	Speakers    []voiceAuditionSpeaker `json:"speakers"`
 }
 
