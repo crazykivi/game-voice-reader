@@ -2,6 +2,7 @@ package voice
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -31,7 +32,7 @@ func (f *fakeEngine) Close() {
 
 func newTestRuntime(t *testing.T) (*Runtime, *voices.Manager, *fakeEngine) {
 	t.Helper()
-	manager, err := voices.Load(t.TempDir() + "/settings.json")
+	manager, err := voices.Load(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +60,18 @@ func TestPreviewVoiceUsesSelectedIDWithoutChangingSettings(t *testing.T) {
 	}
 	if after := manager.Snapshot(); !reflect.DeepEqual(before, after) {
 		t.Fatalf("preview changed saved voice settings: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestPreviewVoiceRejectsInvalidSpeakerID(t *testing.T) {
+	runtime, _, engine := newTestRuntime(t)
+	for _, speakerID := range []int{-1, tts.VoiceCount} {
+		if _, err := runtime.PreviewVoice(speakerID); err == nil {
+			t.Fatalf("expected speaker ID %d to be rejected", speakerID)
+		}
+	}
+	if engine.text != "" {
+		t.Fatal("invalid preview request reached TTS engine")
 	}
 }
 
@@ -104,7 +117,7 @@ func TestSynthesizeCharacterUsesStableManagerAssignment(t *testing.T) {
 }
 
 func TestRuntimeRejectsInvalidConstruction(t *testing.T) {
-	manager, err := voices.Load(t.TempDir() + "/settings.json")
+	manager, err := voices.Load(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
