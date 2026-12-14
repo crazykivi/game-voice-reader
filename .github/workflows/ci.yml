@@ -71,16 +71,26 @@ jobs:
           CC: gcc
         run: |
           set -euo pipefail
+
+          # setup-go installs Go in RUNNER_TOOL_CACHE; add it explicitly to MSYS2 PATH.
+          go_bin="$(cygpath -u "$RUNNER_TOOL_CACHE")/go/1.25.0/x64/bin"
+          export PATH="$go_bin:$PATH"
+          echo "Go executable: $(command -v go)"
+          go version
+
+          echo "Downloading Go modules..."
           go mod download
 
-          module_cache="$(cygpath -u "$(go env GOMODCACHE)")"
+          module_cache="$(cygpath -u "$("$go_bin/go.exe" env GOMODCACHE)")"
           dll_dir="$module_cache/github.com/k2-fsa/sherpa-onnx-go-windows/v2@v2.0.4/lib/x86_64-pc-windows-gnu"
+          echo "Sherpa DLL directory: $dll_dir"
           test -d "$dll_dir"
 
           mkdir -p build/tts-libs
           cp "$dll_dir"/*.dll build/
           cp "$dll_dir"/*.dll build/tts-libs/
           pushd build/tts-libs
+          echo "Generating import definitions..."
           gendef sherpa-onnx-c-api.dll
           gendef onnxruntime.dll
           dlltool -d sherpa-onnx-c-api.def -l libsherpa-onnx-c-api.dll.a -D sherpa-onnx-c-api.dll
@@ -89,5 +99,7 @@ jobs:
 
           export CGO_LDFLAGS="-L$PWD/build/tts-libs"
           export PATH="$PWD/build:$PWD/build/tts-libs:$PATH"
+          echo "Running Windows Go tests..."
           go test ./...
+          echo "Building Game Voice Reader..."
           go build -trimpath -ldflags="-s -w" -o build/GameVoiceReader.exe ./cmd/game-voice-reader
