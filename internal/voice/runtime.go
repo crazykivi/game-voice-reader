@@ -2,6 +2,7 @@ package voice
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/crazykivi/game-voice-reader/internal/tts"
@@ -28,6 +29,9 @@ func NewRuntime(manager *voices.Manager, engine tts.Engine) (*Runtime, error) {
 func (r *Runtime) PreviewVoice(speakerID int) (tts.Audio, error) {
 	if r == nil || r.engine == nil {
 		return tts.Audio{}, errors.New("voice runtime is not initialized")
+	}
+	if speakerID < 0 || speakerID >= tts.VoiceCount {
+		return tts.Audio{}, fmt.Errorf("speaker ID must be between 0 and %d", tts.VoiceCount-1)
 	}
 	return r.engine.Synthesize(PreviewText, speakerID)
 }
