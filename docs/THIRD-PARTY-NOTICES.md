@@ -9,4 +9,4 @@ The portable ZIP redistributes the following upstream components without modifyi
 | sherpa-onnx native Windows libraries | https://github.com/k2-fsa/sherpa-onnx | Apache License 2.0 |
 | Supertonic 3 INT8 model | https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models | See model release and repository license |
 
-The Tesseract Windows build includes third-party shared libraries. Their respective license and notice files from the upstream installer are retained in the `ocr` directory when present. Refer to the upstream project for the complete license terms of each bundled component.
+The Tesseract Windows build includes third-party shared libraries. Refer to the upstream distribution and each bundled component's license terms before redistribution.
