@@ -5,8 +5,8 @@ package app
 import (
 	"errors"
 	"fmt"
-	"time"
 	"sync"
+	"time"
 
 	"github.com/crazykivi/game-voice-reader/internal/appsettings"
 	"github.com/crazykivi/game-voice-reader/internal/audio"
