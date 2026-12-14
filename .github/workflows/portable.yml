@@ -38,6 +38,21 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force build/tts-libs, dist/GameVoiceReader/ocr/tessdata, dist/GameVoiceReader/models/tts, dist/GameVoiceReader/logs | Out-Null
+          @'
+          {
+            "version": 1,
+            "region": { "x": 0, "y": 0, "width": 0, "height": 0 },
+            "capture_interval_ms": 250
+          }
+          '@ | Set-Content -Encoding utf8 dist/GameVoiceReader/settings.json
+          @'
+          {
+            "version": 1,
+            "protagonist_voices": { "jason": 5, "lucia": 3 },
+            "character_voices": {},
+            "npc_voice_pool": [0, 1, 2, 4, 6, 7, 8, 9]
+          }
+          '@ | Set-Content -Encoding utf8 dist/GameVoiceReader/voices.json
 
       - name: Download and extract Tesseract
         shell: pwsh
@@ -139,6 +154,8 @@ jobs:
           $root = "dist/GameVoiceReader"
           $required = @(
             "GameVoiceReader.exe",
+            "settings.json",
+            "voices.json",
             "sherpa-onnx-c-api.dll",
             "sherpa-onnx-cxx-api.dll",
             "onnxruntime.dll",
