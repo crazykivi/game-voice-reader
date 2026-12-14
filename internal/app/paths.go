@@ -11,11 +11,11 @@ const ttsModelDirectory = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 // Paths contains every runtime resource path relative to the portable app
 // directory. It deliberately never consults user or system configuration dirs.
 type Paths struct {
-	Root         string
-	Settings     string
-	Voices       string
-	Tesseract    string
-	Tessdata     string
+	Root        string
+	Settings    string
+	Voices      string
+	Tesseract   string
+	Tessdata    string
 	TTSModelDir string
 }
 
