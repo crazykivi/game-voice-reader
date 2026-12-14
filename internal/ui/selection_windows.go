@@ -39,6 +39,7 @@ var (
 	selectorGDI32            = syscall.NewLazyDLL("gdi32.dll")
 	selectorRegisterClass    = selectorUser32.NewProc("RegisterClassExW")
 	selectorCreateWindow     = selectorUser32.NewProc("CreateWindowExW")
+	selectorDestroyWindow    = selectorUser32.NewProc("DestroyWindow")
 	selectorDefWindowProc    = selectorUser32.NewProc("DefWindowProcW")
 	selectorGetMessage       = selectorUser32.NewProc("GetMessageW")
 	selectorDispatchMessage  = selectorUser32.NewProc("DispatchMessageW")
@@ -213,20 +214,25 @@ func selectorWindowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintpt
 			h := abs32(s.current.Y - s.start.Y)
 			s.result = appsettings.Region{X: int(x), Y: int(y), Width: int(w), Height: int(h)}
 			s.finished = true
-			selectorPostQuit.Call(0)
+			selectorDestroyWindow.Call(hwnd)
 		}
 		return 0
 	case selectorWMKeyDown:
 		if s != nil && wParam == 0x1B {
 			s.cancelled = true
 			s.finished = true
-			selectorPostQuit.Call(0)
+			selectorDestroyWindow.Call(hwnd)
 		}
 		return 0
-	case selectorWMClose, selectorWMDestroy:
+	case selectorWMClose:
+		selectorDestroyWindow.Call(hwnd)
+		return 0
+	case selectorWMDestroy:
 		if s != nil {
-			s.cancelled = true
-			s.finished = true
+			if !s.finished {
+				s.cancelled = true
+				s.finished = true
+			}
 		}
 		selectorPostQuit.Call(0)
 		return 0
