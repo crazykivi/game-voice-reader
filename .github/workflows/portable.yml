@@ -1,0 +1,88 @@
+name: Portable Windows package
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  portable:
+    name: Build portable Python x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: python_engine/requirements.txt
+
+      - name: Install CPU runtime and packaging tools
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r python_engine/requirements.txt pyinstaller
+
+      - name: Prepare offline Silero assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $modelRoot = "models/silero"
+          git clone --depth 1 https://github.com/snakers4/silero-models.git $modelRoot
+          $checkpoint = Join-Path $modelRoot "src/silero/model/v5_6_ru.pt"
+          Invoke-WebRequest -Uri "https://models.silero.ai/models/tts/ru/v5_6_ru.pt" -OutFile $checkpoint
+          if ((Get-Item $checkpoint).Length -lt 1000000) { throw "Silero checkpoint download looks incomplete" }
+          if (!(Test-Path (Join-Path $modelRoot "hubconf.py"))) { throw "Silero hubconf.py is missing" }
+
+      - name: Run Python tests
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "python_engine"
+          python -m compileall -q python_engine
+          python -m pytest python_engine/tests -q
+
+      - name: Build portable directory
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name GameVoiceReader --paths python_engine --add-data "models/silero;models/silero" python_engine/launcher.py
+          if (!(Test-Path "dist/GameVoiceReader/GameVoiceReader.exe")) { throw "Portable executable was not created" }
+          if (!(Test-Path "dist/GameVoiceReader/models/silero/src/silero/model/v5_6_ru.pt")) { throw "Silero checkpoint was not bundled" }
+
+      - name: Verify offline model loading and synthesis
+        shell: pwsh
+        run: |
+          & "dist/GameVoiceReader/GameVoiceReader.exe" --portable-self-test
+          if ($LASTEXITCODE -ne 0) { throw "Portable self-test failed with exit code $LASTEXITCODE" }
+
+      - name: Create portable archive
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/GameVoiceReader" -DestinationPath "GameVoiceReader-windows-x64.zip" -CompressionLevel Optimal
+          Get-Item "GameVoiceReader-windows-x64.zip" | Select-Object Name, Length
+
+      - name: Upload portable artifact
+        if: startsWith(github.ref, 'refs/tags/') == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameVoiceReader-windows-x64
+          path: GameVoiceReader-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: GameVoiceReader-windows-x64.zip
