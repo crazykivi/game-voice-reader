@@ -6,12 +6,22 @@ from gvr.main import main
 
 
 def portable_self_test() -> int:
+    import keyboard
+    import mss
+    import numpy
+    import sounddevice
     import torch
+    import winocr
+    from PIL import Image
     from gvr.config import AppConfig
     from gvr.main import load_model
     from gvr.runtime import SAMPLE_RATE
 
     config = AppConfig()
+    required = (config.root / "models" / "silero" / "hubconf.py", config.root / "models" / "silero" / "models.yml", config.root / "models" / "silero" / "src" / "silero" / "model" / "v5_6_ru.pt")
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Offline assets missing: " + ", ".join(missing))
     model = load_model(config)
     with torch.inference_mode():
         audio = model.apply_tts(
