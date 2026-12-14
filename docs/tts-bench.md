@@ -87,11 +87,11 @@ Copy-Item (Join-Path $dllDir "*.dll") .\build\ -Force
 Чтобы прослушать все 10 встроенных голосов на одном и том же русском корпусе, запусти режим прослушивания из Git Bash:
 
 ```bash
-./build/tts-bench.exe \\
-  -model-dir ./models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11 \\
-  -output-dir ./tts-voice-audition \\
-  -threads 1 \\
-  -steps 8 \\
+./build/tts-bench.exe \
+  -model-dir ./models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11 \
+  -output-dir ./tts-voice-audition \
+  -threads 1 \
+  -steps 8 \
   -voice-audition
 ```
 
