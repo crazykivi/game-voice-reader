@@ -58,10 +58,9 @@ var (
 	procGetModuleHandle    = kernel32.NewProc("GetModuleHandleW")
 )
 
-var (
-	windowCallback = syscall.NewCallback(windowProc)
-	activeState    *windowState
-)
+var windowCallback = syscall.NewCallback(windowProc)
+
+var activeState *windowState
 
 type point struct{ X, Y int32 }
 type message struct {
