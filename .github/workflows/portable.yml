@@ -1,0 +1,208 @@
+name: Portable Windows package
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build portable Windows x64 ZIP
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up MinGW UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-tools
+
+      - name: Prepare portable directories
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force build/tts-libs, dist/GameVoiceReader/ocr/tessdata, dist/GameVoiceReader/models/tts, dist/GameVoiceReader/logs | Out-Null
+          Copy-Item docs/THIRD-PARTY-NOTICES.md dist/GameVoiceReader/THIRD-PARTY-NOTICES.md
+          @'
+          {
+            "version": 1,
+            "region": { "x": 0, "y": 0, "width": 0, "height": 0 },
+            "capture_interval_ms": 250
+          }
+          '@ | Set-Content -Encoding utf8 dist/GameVoiceReader/settings.json
+          @'
+          {
+            "version": 1,
+            "protagonist_voices": { "jason": 5, "lucia": 3 },
+            "character_voices": {},
+            "npc_voice_pool": [0, 1, 2, 4, 6, 7, 8, 9]
+          }
+          '@ | Set-Content -Encoding utf8 dist/GameVoiceReader/voices.json
+
+      - name: Download and extract Tesseract
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "5.4.0.20240606"
+          $installer = Join-Path $env:RUNNER_TEMP "tesseract-ocr-w64-setup-$version.exe"
+          $extract = Join-Path $env:RUNNER_TEMP "tesseract-extracted"
+          $url = "https://digi.bib.uni-mannheim.de/tesseract/tesseract-ocr-w64-setup-$version.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $expectedSha256 = "C885FFF6998E0608BA4BB8AB51436E1C6775C2BAFC2559A19B423E18678B60C9"
+          $actualSha256 = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          if ($actualSha256 -ne $expectedSha256) { throw "Tesseract installer SHA-256 mismatch." }
+          New-Item -ItemType Directory -Force $extract | Out-Null
+          $sevenZip = (Get-Command 7z.exe -ErrorAction Stop).Source
+          & $sevenZip x $installer "-o$extract" -y
+          if ($LASTEXITCODE -ne 0) { throw "Tesseract installer extraction failed." }
+          $tesseract = Get-ChildItem $extract -Filter "tesseract.exe" -File -Recurse | Select-Object -First 1
+          if (-not $tesseract) {
+            Get-ChildItem $extract -Recurse -File | Select-Object -First 30 -ExpandProperty FullName | ForEach-Object { Write-Host $_ }
+            throw "tesseract.exe was not found in the extracted NSIS installer."
+          }
+          $app = $tesseract.Directory.FullName
+          $ocr = "dist/GameVoiceReader/ocr"
+          Copy-Item $tesseract.FullName $ocr
+          Get-ChildItem $app -Filter "*.dll" -File -Recurse | Copy-Item -Destination $ocr
+          New-Item -ItemType Directory -Force "$ocr/tessdata" | Out-Null
+          $rusUrl = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata"
+          Invoke-WebRequest -Uri $rusUrl -OutFile "$ocr/tessdata/rus.traineddata"
+          if ((Get-Item "$ocr/tessdata/rus.traineddata").Length -lt 1000000) {
+            throw "Russian Tesseract language data download looks incomplete."
+          }
+          & "$ocr/tesseract.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Packaged Tesseract failed to start." }
+          & "$ocr/tesseract.exe" --tessdata-dir "$ocr/tessdata" --list-langs
+          if ($LASTEXITCODE -ne 0) { throw "Packaged Tesseract could not load rus.traineddata." }
+
+      - name: Build native TTS and application
+        shell: msys2 {0}
+        env:
+          CGO_ENABLED: "1"
+          CC: gcc
+        run: |
+          set -euo pipefail
+          go_bin="$(cygpath -u "$RUNNER_TOOL_CACHE")/go/1.25.0/x64/bin"
+          export PATH="$go_bin:$PATH"
+          go version
+          go mod tidy
+          go mod download all
+
+          module_dir="$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-windows/v2)"
+          dll_dir="$module_dir/lib/x86_64-pc-windows-gnu"
+          test -d "$dll_dir"
+          cp "$dll_dir"/*.dll dist/GameVoiceReader/
+          mkdir -p build/tts-libs
+          cp "$dll_dir"/*.dll build/tts-libs/
+          pushd build/tts-libs
+          gendef sherpa-onnx-c-api.dll
+          gendef onnxruntime.dll
+          dlltool -d sherpa-onnx-c-api.def -l libsherpa-onnx-c-api.dll.a -D sherpa-onnx-c-api.dll
+          dlltool -d onnxruntime.def -l libonnxruntime.dll.a -D onnxruntime.dll
+          popd
+          export CGO_LDFLAGS="-L$PWD/build/tts-libs"
+          export PATH="$PWD/dist/GameVoiceReader:$PWD/build/tts-libs:$PATH"
+          go test ./...
+          go build -trimpath -ldflags="-s -w" -o dist/GameVoiceReader/GameVoiceReader.exe ./cmd/game-voice-reader
+
+      - name: Download and package Supertonic model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $model = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+          $archive = Join-Path $env:RUNNER_TEMP "$model.tar.bz2"
+          $expanded = Join-Path $env:RUNNER_TEMP "supertonic-extracted"
+          $url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$model.tar.bz2"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          New-Item -ItemType Directory -Force $expanded | Out-Null
+          $sevenZip = (Get-Command 7z.exe -ErrorAction Stop).Source
+          & $sevenZip x $archive "-o$expanded" -y
+          if ($LASTEXITCODE -ne 0) { throw "Supertonic bzip2 extraction failed." }
+          $tar = Join-Path $expanded "$model.tar"
+          if (-not (Test-Path $tar)) {
+            $tarFile = Get-ChildItem $expanded -Filter "*.tar" -File | Select-Object -First 1
+            if (-not $tarFile) { throw "Supertonic TAR archive was not produced." }
+            $tar = $tarFile.FullName
+          }
+          & $sevenZip x $tar "-o$expanded" -y
+          if ($LASTEXITCODE -ne 0) { throw "Supertonic TAR extraction failed." }
+          $source = Join-Path $expanded $model
+          $required = @(
+            "duration_predictor.int8.onnx", "text_encoder.int8.onnx",
+            "vector_estimator.int8.onnx", "vocoder.int8.onnx",
+            "tts.json", "unicode_indexer.bin", "voice.bin"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path (Join-Path $source $file))) { throw "Missing model file: $file" }
+          }
+          Copy-Item $source "dist/GameVoiceReader/models/tts/$model" -Recurse
+
+      - name: Validate portable package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = "dist/GameVoiceReader"
+          $required = @(
+            "GameVoiceReader.exe",
+            "THIRD-PARTY-NOTICES.md",
+            "settings.json",
+            "voices.json",
+            "sherpa-onnx-c-api.dll",
+            "sherpa-onnx-cxx-api.dll",
+            "onnxruntime.dll",
+            "ocr/tesseract.exe",
+            "ocr/tessdata/rus.traineddata",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/duration_predictor.int8.onnx",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/text_encoder.int8.onnx",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/vector_estimator.int8.onnx",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/vocoder.int8.onnx",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/tts.json",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/unicode_indexer.bin",
+            "models/tts/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/voice.bin"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path (Join-Path $root $file))) { throw "Portable package is missing: $file" }
+          }
+          New-Item -ItemType File -Force "$root/logs/.keep" | Out-Null
+          Get-ChildItem $root -Recurse -File | Measure-Object -Property Length -Sum | ForEach-Object {
+            "Portable payload: $($_.Count) files, $([math]::Round($_.Sum / 1MB, 1)) MiB"
+          }
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Compress-Archive -Path "dist/GameVoiceReader" -DestinationPath "dist/GameVoiceReader-windows-x64.zip" -CompressionLevel Optimal
+          Get-Item "dist/GameVoiceReader-windows-x64.zip" | Select-Object Name, Length
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameVoiceReader-windows-x64
+          path: dist/GameVoiceReader-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/GameVoiceReader-windows-x64.zip
+          generate_release_notes: true

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestLoadMissingFileReturnsDefaults(t *testing.T) {
+func TestLoadMissingFileCreatesPortableDefaults(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	got, err := Load(path)
 	if err != nil {
@@ -14,6 +14,9 @@ func TestLoadMissingFileReturnsDefaults(t *testing.T) {
 	}
 	if got.Version != Version || got.CaptureMillis != 250 {
 		t.Fatalf("defaults = %+v", got)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("default settings were not created beside the application: %v", err)
 	}
 }
 

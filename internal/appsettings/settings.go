@@ -38,7 +38,11 @@ func Load(path string) (Settings, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return Default(), nil
+			settings := Default()
+			if saveErr := Save(path, settings); saveErr != nil {
+				return Settings{}, fmt.Errorf("create portable application settings: %w", saveErr)
+			}
+			return settings, nil
 		}
 		return Settings{}, fmt.Errorf("read application settings: %w", err)
 	}
