@@ -29,12 +29,12 @@ func PathsFromExecutable(executable string) (Paths, error) {
 	}
 	root := filepath.Dir(absolute)
 	return Paths{
-		Root:         root,
-		Settings:     filepath.Join(root, "settings.json"),
-		Voices:       filepath.Join(root, "voices.json"),
-		Tesseract:    filepath.Join(root, "ocr", "tesseract.exe"),
-		Tessdata:     filepath.Join(root, "ocr", "tessdata"),
-		TTSSModelDir: filepath.Join(root, "models", "tts", ttsModelDirectory),
+		Root:        root,
+		Settings:    filepath.Join(root, "settings.json"),
+		Voices:      filepath.Join(root, "voices.json"),
+		Tesseract:   filepath.Join(root, "ocr", "tesseract.exe"),
+		Tessdata:    filepath.Join(root, "ocr", "tessdata"),
+		TTSModelDir: filepath.Join(root, "models", "tts", ttsModelDirectory),
 	}, nil
 }
 
