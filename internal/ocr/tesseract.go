@@ -113,7 +113,10 @@ func (r *Recognizer) Recognize(ctx context.Context, source image.Image) ([]strin
 		return nil, fmt.Errorf("encode OCR image: %w", err)
 	}
 
-	if ctx == nil {\n\t\treturn nil, errors.New("OCR context is required")\n\t}\n\tctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
+	if ctx == nil {
+		return nil, errors.New("OCR context is required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, r.config.Timeout)
 	defer cancel()
 
 	args := r.baseArgs([]string{"stdin", "stdout", "-l", r.config.Language, "--oem", "1", "--psm", strconv.Itoa(r.config.PageSegMode), "-c", "preserve_interword_spaces=1"})
