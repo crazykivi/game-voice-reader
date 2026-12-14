@@ -21,7 +21,8 @@ type Config struct {
 }
 
 type Player struct {
-	context *oto.Context
+	context    *oto.Context
+	sampleRate int
 
 	mu     sync.Mutex
 	active map[*oto.Player]struct{}
@@ -46,10 +47,10 @@ func NewPlayer(config Config) (*Player, error) {
 	}
 
 	ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
-		SampleRate:    config.SampleRate,
-		ChannelCount:  1,
-		Format:        oto.FormatFloat32LE,
-		BufferSize:    config.BufferSize,
+		SampleRate:      config.SampleRate,
+		ChannelCount:    1,
+		Format:          oto.FormatFloat32LE,
+		BufferSize:      config.BufferSize,
 		ApplicationName: "Game Voice Reader",
 	})
 	if err != nil {
@@ -62,10 +63,11 @@ func NewPlayer(config Config) (*Player, error) {
 	}
 
 	p := &Player{
-		context: ctx,
-		active:  make(map[*oto.Player]struct{}),
-		stop:    make(chan struct{}),
-		done:    make(chan struct{}),
+		context:    ctx,
+		sampleRate: config.SampleRate,
+		active:     make(map[*oto.Player]struct{}),
+		stop:       make(chan struct{}),
+		done:       make(chan struct{}),
 	}
 	go p.cleanupLoop()
 	return p, nil
@@ -78,7 +80,7 @@ func (p *Player) Play(audio tts.Audio) error {
 	if audio.SampleRate <= 0 {
 		return errors.New("audio sample rate must be positive")
 	}
-	data, err := encodeFloat32(audio.Samples, audio.SampleRate, p.sampleRate())
+	data, err := encodeFloat32(audio.Samples, audio.SampleRate, p.sampleRate)
 	if err != nil {
 		return err
 	}
@@ -92,8 +94,7 @@ func (p *Player) Play(audio tts.Audio) error {
 		return fmt.Errorf("audio output failed: %w", err)
 	}
 
-	source := bytes.NewReader(data)
-	player := p.context.NewPlayer(source)
+	player := p.context.NewPlayer(bytes.NewReader(data))
 	p.active[player] = struct{}{}
 	player.Play()
 	return nil
@@ -130,10 +131,6 @@ func (p *Player) Close() {
 
 	<-p.done
 	_ = p.context.Suspend()
-}
-
-func (p *Player) sampleRate() int {
-	return DefaultSampleRate
 }
 
 func (p *Player) cleanupLoop() {
