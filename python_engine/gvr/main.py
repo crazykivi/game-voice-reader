@@ -51,7 +51,10 @@ def load_model(config):
 
 def preview_voice(model, preset, character):
     import sounddevice as sd
-    audio = model.apply_tts(text=f"Привет. Я {character}. Проверка выбранного голоса.", speaker=preset.speaker, sample_rate=SAMPLE_RATE)
+    phrase = f"Привет. Я {character}. Проверка выбранного голоса."
+    safe = __import__("html").escape(phrase)
+    ssml = f'<speak><prosody pitch="{preset.pitch}" rate="{preset.rate}%">{safe}</prosody></speak>'
+    audio = model.apply_tts(ssml_text=ssml, speaker=preset.speaker, sample_rate=SAMPLE_RATE)
     sd.play(audio.detach().cpu().numpy().astype(np.float32).reshape(-1), SAMPLE_RATE, blocking=True)
 
 def configure_character(registry, model, character):

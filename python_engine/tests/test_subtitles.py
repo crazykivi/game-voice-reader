@@ -21,3 +21,8 @@ def test_multiple_speakers():
 
 def test_normalization():
     assert normalize_text("Привет, МИР!") == "привет мир"
+
+def test_character_dialogue_can_begin_with_an_imperative():
+    parsed = parse_subtitles(["Джейсон: Нажмите на кнопку и уходите."])
+    assert len(parsed) == 1
+    assert parsed[0].text == "Нажмите на кнопку и уходите."

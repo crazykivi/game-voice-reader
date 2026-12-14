@@ -37,7 +37,8 @@ def parse_subtitles(lines: list[str] | tuple[str, ...]) -> list[Utterance]:
         if delimiter < 1: continue
         label, body = line[:delimiter].strip(" []()\t"), line[delimiter + 1:].strip()
         if not label or not body or len(label) > 32 or len(label.split()) > 4: continue
-        if not NAME_RE.fullmatch(label) or normalize_text(label) in IGNORE_LABELS: continue
-        if is_action_line(body) or len(normalize_text(body)) < 2: continue
+        if not NAME_RE.fullmatch(label) or is_action_line(label) or normalize_text(label) in IGNORE_LABELS: continue
+        if body.startswith(("[", "(")) and body.endswith(("]", ")")): continue
+        if len(normalize_text(body)) < 2: continue
         result.append(Utterance(label, SPACE_RE.sub(" ", body).strip()))
     return result
