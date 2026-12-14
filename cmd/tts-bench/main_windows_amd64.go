@@ -269,11 +269,16 @@ func loadCorpus(path string) ([]string, error) {
 }
 
 func readProcessMemory() memorySnapshot {
+	process, err := syscall.GetCurrentProcess()
+	if err != nil {
+		return memorySnapshot{}
+	}
+
 	var counters processMemoryCounters
 	counters.CB = uint32(unsafe.Sizeof(counters))
 	proc := syscall.NewLazyDLL("psapi.dll").NewProc("GetProcessMemoryInfo")
 	ok, _, _ := proc.Call(
-		uintptr(syscall.GetCurrentProcess()),
+		uintptr(process),
 		uintptr(unsafe.Pointer(&counters)),
 		uintptr(counters.CB),
 	)
