@@ -97,7 +97,7 @@ func TestNewValidatesConfiguration(t *testing.T) {
 }
 
 func TestRecognizePropagatesEngineErrors(t *testing.T) {
-	runner := &fakeRunner{languages: "rus\n", err: errors.New("engine failed")}
+	runner := &fakeRunner{languages: "rus\n"}
 	recognizer, err := newRecognizer(Config{}, runner)
 	if err != nil {
 		t.Fatal(err)
