@@ -283,9 +283,28 @@ def _is_valid_area(area) -> bool:
         return False
     for key in ("left", "top", "width", "height"):
         val = area.get(key)
-        if isinstance(val, bool) or not isinstance(val, (int, float)):
+        if isinstance(val, bool) or not isinstance(val, int):
             return False
     return area["width"] > 0 and area["height"] > 0
+
+
+def _area_within_monitors(area) -> bool:
+    """Проверяет, что сохранённая область попадает в текущий виртуальный экран."""
+    try:
+        with mss.mss() as sct:
+            mon = sct.monitors[0]
+    except Exception:
+        return True
+    left = area["left"]
+    top = area["top"]
+    right = left + area["width"]
+    bottom = top + area["height"]
+    return (
+        left >= mon["left"]
+        and top >= mon["top"]
+        and right <= mon["left"] + mon["width"]
+        and bottom <= mon["top"] + mon["height"]
+    )
 
 
 def select_area():
@@ -342,7 +361,7 @@ def get_area():
         try:
             with open(AREA_FILE, "r", encoding="utf-8") as f:
                 saved_area = json.load(f)
-            if not _is_valid_area(saved_area):
+            if not _is_valid_area(saved_area) or not _area_within_monitors(saved_area):
                 raise ValueError("invalid area")
             print(f"\nНайдена область: {saved_area['width']}x{saved_area['height']} (X:{saved_area['left']}, Y:{saved_area['top']})")
             choice = input("Enter — использовать её, 'n' — выделить заново: ").strip().lower()
@@ -452,7 +471,7 @@ class AudioMixer:
 
             # Проверяем, достаточно ли уже прозвучала текущая фраза первого собеседника
             first = self.active_tracks[0]
-            elapsed = time.time() - first["started_at"]
+            elapsed = time.monotonic() - first["started_at"]
             progress = first["pos"] / max(1, len(first["data"]))
             return elapsed >= MIN_STAGGER_SEC and progress >= OVERLAP_START_RATIO
 
@@ -463,7 +482,7 @@ class AudioMixer:
                 "norm": norm,
                 "data": audio_np.astype(np.float32),
                 "pos": 0,
-                "started_at": time.time(),
+                "started_at": time.monotonic(),
                 "fade_total": 0,
                 "fade_left": 0,
             })
@@ -809,7 +828,9 @@ def parse_subtitles(lines) -> list:
 
 def preprocess_for_ocr(pil_img):
     # OCR хорошо читает чёткий шрифт и в 1:1; апскейл только раздувает кадр и тормозит OCR
-    return pil_img.convert('L')
+    if pil_img.mode != 'L':
+        pil_img = pil_img.convert('L')
+    return pil_img
 
 
 async def main():
@@ -822,7 +843,6 @@ async def main():
     spoken_history = deque(maxlen=25)
     spoken_exact = set()
     pending_phrases = {}
-    frame_count = 0
     last_gc = time.monotonic()
     last_bgra = None
     last_lines = None
@@ -913,7 +933,6 @@ async def main():
 
                     pending_phrases = {k: v for k, v in pending_phrases.items() if k in current_frame_norms}
 
-                    frame_count += 1
                     now = time.monotonic()
                     if now - last_gc > 5.0:
                         gc.collect()
@@ -928,7 +947,14 @@ async def main():
             mixer.stream.close()
         except Exception:
             pass
+        try:
+            keyboard.unhook_all_hotkeys()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n[Выход]")
