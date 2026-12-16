@@ -111,10 +111,25 @@ def load_voices():
             assigned_voices = {}
 
 
+def _atomic_write_json(path, data):
+    """Запись JSON через временный файл, чтобы не оставить битый файл при сбое."""
+    tmp_path = path + ".tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+        raise
+
+
 def save_voices():
     try:
-        with open(VOICES_FILE, "w", encoding="utf-8") as f:
-            json.dump(assigned_voices, f, ensure_ascii=False, indent=2)
+        _atomic_write_json(VOICES_FILE, assigned_voices)
     except Exception:
         pass
 
@@ -249,7 +264,32 @@ def get_voice_for_character(name: str) -> dict:
         return dict(preset)
 
 
+def _enable_dpi_awareness():
+    """На Windows включает DPI-awareness, чтобы координаты Tk совпадали с физическими пикселями mss."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+def _is_valid_area(area) -> bool:
+    if not isinstance(area, dict):
+        return False
+    for key in ("left", "top", "width", "height"):
+        val = area.get(key)
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return False
+    return area["width"] > 0 and area["height"] > 0
+
+
 def select_area():
+    _enable_dpi_awareness()
     root = tk.Tk()
     root.attributes("-alpha", 0.3, "-fullscreen", True, "-topmost", True)
     root.configure(background='black')
@@ -258,6 +298,7 @@ def select_area():
 
     coords = {'x1': 0, 'y1': 0, 'x2': 100, 'y2': 100}
     rect = None
+    cancelled = False
 
     def on_press(event):
         coords['x1'], coords['y1'] = event.x, event.y
@@ -272,11 +313,19 @@ def select_area():
         coords['x2'], coords['y2'] = event.x, event.y
         root.destroy()
 
+    def on_cancel(event):
+        nonlocal cancelled
+        cancelled = True
+        root.destroy()
+
     canvas.bind("<ButtonPress-1>", on_press)
     canvas.bind("<B1-Motion>", on_drag)
     canvas.bind("<ButtonRelease-1>", on_release)
-    root.bind("<Escape>", lambda e: root.destroy())
+    root.bind("<Escape>", on_cancel)
     root.mainloop()
+
+    if cancelled:
+        return None
 
     area = {
         "left": min(coords['x1'], coords['x2']),
@@ -284,8 +333,7 @@ def select_area():
         "width": max(10, abs(coords['x2'] - coords['x1'])),
         "height": max(10, abs(coords['y2'] - coords['y1']))
     }
-    with open(AREA_FILE, "w", encoding="utf-8") as f:
-        json.dump(area, f)
+    _atomic_write_json(AREA_FILE, area)
     return area
 
 
@@ -294,14 +342,20 @@ def get_area():
         try:
             with open(AREA_FILE, "r", encoding="utf-8") as f:
                 saved_area = json.load(f)
+            if not _is_valid_area(saved_area):
+                raise ValueError("invalid area")
             print(f"\nНайдена область: {saved_area['width']}x{saved_area['height']} (X:{saved_area['left']}, Y:{saved_area['top']})")
             choice = input("Enter — использовать её, 'n' — выделить заново: ").strip().lower()
             if choice == "":
                 return saved_area
         except Exception:
             pass
-    print("\nВыделите мышкой зону субтитров на экране...")
-    return select_area()
+    print("\nВыделите мышкой зону субтитров на экране (Esc — отмена)...")
+    while True:
+        area = select_area()
+        if area is not None:
+            return area
+        print("Выделение отменено. Попробуйте ещё раз.")
 
 
 print("Загружаю Silero v5_6_ru...")
@@ -416,15 +470,32 @@ class AudioMixer:
 
     def fade_out_stale(self, is_alive_fn, duration=FADE_OUT_SEC):
         """Плавно гасит трек, если его текст пропал с экрана."""
+        # Снимок под lock, а проверку is_alive_fn делаем вне lock,
+        # чтобы не блокировать аудио-колбэк на время проверки видимости.
         with self.lock:
-            for track in self.active_tracks:
+            snapshot = list(self.active_tracks)
+
+        to_fade = []
+        for track in snapshot:
+            if track.get("fade_total", 0) > 0:
+                continue
+            norm = track.get("norm", "")
+            if norm and not is_alive_fn(norm):
+                to_fade.append(track)
+
+        if not to_fade:
+            return
+
+        total = max(1, int(self.sample_rate * duration))
+        with self.lock:
+            alive_ids = {id(t) for t in self.active_tracks}
+            for track in to_fade:
+                if id(track) not in alive_ids:
+                    continue
                 if track.get("fade_total", 0) > 0:
                     continue
-                norm = track.get("norm", "")
-                if norm and not is_alive_fn(norm):
-                    total = max(1, int(self.sample_rate * duration))
-                    track["fade_total"] = total
-                    track["fade_left"] = total
+                track["fade_total"] = total
+                track["fade_left"] = total
 
     def clear(self):
         with self.lock:
@@ -523,8 +594,8 @@ def reset_voices():
     with voices_lock:
         assigned_voices.clear()
         save_voices()
-    male_counter = 0
-    female_counter = 0
+        male_counter = 0
+        female_counter = 0
     print("[Голоса второстепенных персонажей сброшены]")
 
 
@@ -756,89 +827,107 @@ async def main():
     last_bgra = None
     last_lines = None
 
-    with mss.MSS() as sct:
-        while True:
-            if not paused:
-                frame_epoch = audio_epoch
-                img = sct.grab(area)
-
-                # Если кадр не изменился — не дёргаем OCR, переиспользуем прошлый результат
-                if last_bgra is not None and img.bgra == last_bgra and last_lines is not None:
-                    res_lines = last_lines
-                else:
-                    # bgra (4 байта/пиксель): RGBA-декод с порядком каналов BGRA, затем перевод в grayscale
-                    pil_img = Image.frombytes('RGBA', img.size, img.bgra, 'raw', 'BGRA').convert('L')
-                    processed_img = preprocess_for_ocr(pil_img)
-                    res = await winocr.recognize_pil(processed_img, 'ru')
-                    res_lines = res.lines
-                    last_bgra = img.bgra
-                    last_lines = res_lines
-
-                if paused or frame_epoch != audio_epoch:
-                    await asyncio.sleep(0.02)
-                    continue
-                utterances = parse_subtitles(res_lines)
-
-                parsed = []
-                current_frame_norms = set()
-                for char_name, phrase in utterances:
-                    if not char_name:
-                        continue
-                    norm = normalize_text(phrase)
-                    if len(norm) < 2:
-                        continue
-                    parsed.append((char_name, phrase, norm))
-                    current_frame_norms.add(norm)
-
-                # Сначала обновляем видимость текста, чтобы воркеры не отбросили свежую реплику
-                update_visible_norms(current_frame_norms)
-
-                confirmed_new = False
-                for char_name, phrase, norm in parsed:
-                    if is_already_spoken(phrase, spoken_history, exact_set=spoken_exact):
+    try:
+        with mss.MSS() as sct:
+            while True:
+                if not paused:
+                    frame_epoch = audio_epoch
+                    try:
+                        img = sct.grab(area)
+                    except Exception as e:
+                        print(f"[Ошибка захвата экрана]: {e}")
+                        await asyncio.sleep(0.5)
                         continue
 
-                    matched_key = None
-                    for k in pending_phrases:
-                        if _norms_similar(norm, k):
-                            matched_key = k
-                            break
-
-                    if matched_key is not None:
-                        seen_count = pending_phrases.pop(matched_key) + 1
+                    # Если кадр не изменился — не дёргаем OCR, переиспользуем прошлый результат
+                    bgra = img.bgra
+                    if last_bgra is not None and bgra == last_bgra and last_lines is not None:
+                        res_lines = last_lines
                     else:
-                        seen_count = 1
+                        try:
+                            # bgra (4 байта/пиксель): RGBA-декод с порядком каналов BGRA, затем перевод в grayscale
+                            pil_img = Image.frombytes('RGBA', img.size, bgra, 'raw', 'BGRA').convert('L')
+                            processed_img = preprocess_for_ocr(pil_img)
+                            res = await winocr.recognize_pil(processed_img, 'ru')
+                            res_lines = res.lines
+                        except Exception as e:
+                            print(f"[Ошибка OCR]: {e}")
+                            await asyncio.sleep(0.2)
+                            continue
+                        last_bgra = bgra
+                        last_lines = res_lines
 
-                    if seen_count >= 2:
-                        spoken_history.append(norm)
-                        spoken_exact.add(norm)
-                        if len(spoken_exact) > 100:
-                            spoken_exact = set(spoken_history)
-                        preset = get_voice_for_character(char_name)
-                        label = char_name if char_name else "Текст"
-                        print(f"[{label} -> {preset['speaker']}]: {phrase}")
-                        put_drop_oldest(text_queue, (frame_epoch, label, phrase, norm, preset))
-                        confirmed_new = True
-                    else:
-                        pending_phrases[norm] = seen_count
+                    if paused or frame_epoch != audio_epoch:
+                        await asyncio.sleep(0.02)
+                        continue
+                    utterances = parse_subtitles(res_lines)
 
-                # Новая реплика подтверждена — старую, пропавшую с экрана, гасим без долгой задержки
-                if confirmed_new:
-                    expire_missing_norms(current_frame_norms, min_age=0.2)
-                # Если текст пропал с экрана — плавно гасим текущий голос
-                mixer.fade_out_stale(is_norm_alive, FADE_OUT_SEC)
+                    parsed = []
+                    current_frame_norms = set()
+                    for char_name, phrase in utterances:
+                        if not char_name:
+                            continue
+                        norm = normalize_text(phrase)
+                        if len(norm) < 2:
+                            continue
+                        parsed.append((char_name, phrase, norm))
+                        current_frame_norms.add(norm)
 
-                pending_phrases = {k: v for k, v in pending_phrases.items() if k in current_frame_norms}
+                    # Сначала обновляем видимость текста, чтобы воркеры не отбросили свежую реплику
+                    update_visible_norms(current_frame_norms)
 
-                frame_count += 1
-                now = time.monotonic()
-                if now - last_gc > 5.0:
-                    gc.collect()
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                    last_gc = now
+                    confirmed_new = False
+                    for char_name, phrase, norm in parsed:
+                        if is_already_spoken(phrase, spoken_history, exact_set=spoken_exact):
+                            continue
 
-            await asyncio.sleep(0.02)
+                        matched_key = None
+                        for k in pending_phrases:
+                            if _norms_similar(norm, k):
+                                matched_key = k
+                                break
+
+                        if matched_key is not None:
+                            seen_count = pending_phrases.pop(matched_key) + 1
+                        else:
+                            seen_count = 1
+
+                        if seen_count >= 2:
+                            spoken_history.append(norm)
+                            spoken_exact.add(norm)
+                            if len(spoken_exact) > 100:
+                                spoken_exact = set(spoken_history)
+                            preset = get_voice_for_character(char_name)
+                            label = char_name if char_name else "Текст"
+                            print(f"[{label} -> {preset['speaker']}]: {phrase}")
+                            put_drop_oldest(text_queue, (frame_epoch, label, phrase, norm, preset))
+                            confirmed_new = True
+                        else:
+                            pending_phrases[norm] = seen_count
+
+                    # Новая реплика подтверждена — старую, пропавшую с экрана, гасим без долгой задержки
+                    if confirmed_new:
+                        expire_missing_norms(current_frame_norms, min_age=0.2)
+                    # Если текст пропал с экрана — плавно гасим текущий голос
+                    mixer.fade_out_stale(is_norm_alive, FADE_OUT_SEC)
+
+                    pending_phrases = {k: v for k, v in pending_phrases.items() if k in current_frame_norms}
+
+                    frame_count += 1
+                    now = time.monotonic()
+                    if now - last_gc > 5.0:
+                        gc.collect()
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                        last_gc = now
+
+                await asyncio.sleep(0.02)
+    finally:
+        try:
+            mixer.stream.stop()
+            mixer.stream.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
