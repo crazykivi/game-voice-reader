@@ -562,17 +562,15 @@ def is_already_spoken(phrase: str, history: deque, threshold=0.90, exact_set=Non
 
     for old_norm in history:
         # Дёшево отсеиваем заведомо разные фразы до дорогого SequenceMatcher
-        if len(old_norm) < 4:
+        if abs(len(norm_new) - len(old_norm)) > 8:
             continue
         if norm_new == old_norm:
             return True
         # Подстроку ищем только для достаточно длинных фраз, чтобы не терять короткие реплики
-        if len(norm_new) >= 6 and len(old_norm) >= 6 and abs(len(norm_new) - len(old_norm)) <= 8:
-            if norm_new in old_norm or old_norm in norm_new:
-                return True
-        if abs(len(norm_new) - len(old_norm)) <= 8:
-            if difflib.SequenceMatcher(None, norm_new, old_norm).ratio() >= threshold:
-                return True
+        if len(norm_new) >= 6 and (norm_new in old_norm or old_norm in norm_new):
+            return True
+        if difflib.SequenceMatcher(None, norm_new, old_norm).ratio() >= threshold:
+            return True
     return False
 
 
@@ -768,8 +766,8 @@ async def main():
                 if last_bgra is not None and img.bgra == last_bgra and last_lines is not None:
                     res_lines = last_lines
                 else:
-                    # bgra (4 байта/пиксель): "BGRX" + "L" берёт яркостный канал, без промежуточного RGB
-                    pil_img = Image.frombytes('L', img.size, img.bgra, 'raw', 'BGRX')
+                    # bgra (4 байта/пиксель): RGBA-декод с порядком каналов BGRA, затем перевод в grayscale
+                    pil_img = Image.frombytes('RGBA', img.size, img.bgra, 'raw', 'BGRA').convert('L')
                     processed_img = preprocess_for_ocr(pil_img)
                     res = await winocr.recognize_pil(processed_img, 'ru')
                     res_lines = res.lines
