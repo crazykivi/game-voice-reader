@@ -16,7 +16,7 @@ import numpy as np
 import sounddevice as sd
 import torch
 import winocr
-from PIL import Image, ImageOps
+from PIL import Image
 
 AREA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "area.json")
 
@@ -551,20 +551,28 @@ def normalize_text(t: str) -> str:
     return re.sub(r'\s+', ' ', t).strip()
 
 
-def is_already_spoken(phrase: str, history: deque, threshold=0.90) -> bool:
+def is_already_spoken(phrase: str, history: deque, threshold=0.90, exact_set=None) -> bool:
     norm_new = normalize_text(phrase)
     if len(norm_new) < 2:
         return True
 
+    # Быстрый путь: точное совпадение по множеству (O(1)) вместо перебора
+    if exact_set is not None and norm_new in exact_set:
+        return True
+
     for old_norm in history:
+        # Дёшево отсеиваем заведомо разные фразы до дорогого SequenceMatcher
+        if len(old_norm) < 4:
+            continue
         if norm_new == old_norm:
             return True
         # Подстроку ищем только для достаточно длинных фраз, чтобы не терять короткие реплики
         if len(norm_new) >= 6 and len(old_norm) >= 6 and abs(len(norm_new) - len(old_norm)) <= 8:
             if norm_new in old_norm or old_norm in norm_new:
                 return True
-        if difflib.SequenceMatcher(None, norm_new, old_norm).ratio() >= threshold:
-            return True
+        if abs(len(norm_new) - len(old_norm)) <= 8:
+            if difflib.SequenceMatcher(None, norm_new, old_norm).ratio() >= threshold:
+                return True
     return False
 
 
@@ -575,6 +583,8 @@ def _norms_similar(a: str, b: str) -> bool:
         if a in b or b in a:
             return True
     if min(len(a), len(b)) < 4:
+        return False
+    if abs(len(a) - len(b)) > 8:
         return False
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.92
 
@@ -729,10 +739,8 @@ def parse_subtitles(lines) -> list:
 
 
 def preprocess_for_ocr(pil_img):
-    w, h = pil_img.size
-    img = pil_img.resize((int(w * 1.5), int(h * 1.5)), Image.Resampling.BILINEAR)
-    img = ImageOps.grayscale(img)
-    return img
+    # OCR хорошо читает чёткий шрифт и в 1:1; апскейл только раздувает кадр и тормозит OCR
+    return pil_img.convert('L')
 
 
 async def main():
@@ -743,22 +751,35 @@ async def main():
     print("  F10 — пауза и моментальный сброс очереди\n")
 
     spoken_history = deque(maxlen=25)
+    spoken_exact = set()
     pending_phrases = {}
     frame_count = 0
+    last_gc = time.monotonic()
+    last_bgra = None
+    last_lines = None
 
     with mss.MSS() as sct:
         while True:
             if not paused:
                 frame_epoch = audio_epoch
                 img = sct.grab(area)
-                pil_img = Image.frombytes("RGB", img.size, img.bgra, "raw", "BGRX")
-                processed_img = preprocess_for_ocr(pil_img)
 
-                res = await winocr.recognize_pil(processed_img, 'ru')
+                # Если кадр не изменился — не дёргаем OCR, переиспользуем прошлый результат
+                if last_bgra is not None and img.bgra == last_bgra and last_lines is not None:
+                    res_lines = last_lines
+                else:
+                    # bgra (4 байта/пиксель): "BGRX" + "L" берёт яркостный канал, без промежуточного RGB
+                    pil_img = Image.frombytes('L', img.size, img.bgra, 'raw', 'BGRX')
+                    processed_img = preprocess_for_ocr(pil_img)
+                    res = await winocr.recognize_pil(processed_img, 'ru')
+                    res_lines = res.lines
+                    last_bgra = img.bgra
+                    last_lines = res_lines
+
                 if paused or frame_epoch != audio_epoch:
-                    await asyncio.sleep(0.12)
+                    await asyncio.sleep(0.02)
                     continue
-                utterances = parse_subtitles(res.lines)
+                utterances = parse_subtitles(res_lines)
 
                 parsed = []
                 current_frame_norms = set()
@@ -776,7 +797,7 @@ async def main():
 
                 confirmed_new = False
                 for char_name, phrase, norm in parsed:
-                    if is_already_spoken(phrase, spoken_history):
+                    if is_already_spoken(phrase, spoken_history, exact_set=spoken_exact):
                         continue
 
                     matched_key = None
@@ -792,6 +813,9 @@ async def main():
 
                     if seen_count >= 2:
                         spoken_history.append(norm)
+                        spoken_exact.add(norm)
+                        if len(spoken_exact) > 100:
+                            spoken_exact = set(spoken_history)
                         preset = get_voice_for_character(char_name)
                         label = char_name if char_name else "Текст"
                         print(f"[{label} -> {preset['speaker']}]: {phrase}")
@@ -809,12 +833,14 @@ async def main():
                 pending_phrases = {k: v for k, v in pending_phrases.items() if k in current_frame_norms}
 
                 frame_count += 1
-                if frame_count % 200 == 0:
+                now = time.monotonic()
+                if now - last_gc > 5.0:
                     gc.collect()
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
+                    last_gc = now
 
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(0.02)
 
 
 if __name__ == "__main__":
