@@ -37,13 +37,15 @@ py -3.12 voice_sub.py
 
 Точка входа — `voice_sub.py`, вся логика находится в пакете `gvr/`
 (`config`, `voices`, `parser`, `ocr`, `capture`, `tts`, `audio`, `state`, `main`).
-Модель Silero скачается при первом запуске через `torch.hub` (нужен интернет).
+Модель Silero скачается при первом запуске через `torch.hub` (нужен интернет);
+без интернета можно использовать offline-комплект (см. ниже).
 
 ## Управление
 
 - `F8` — сбросить назначенные голоса массовки.
-- `F9` — скорость речи (1.0x / 1.15x / 1.3x).
+- `F9` — скорость речи (по умолчанию 1.0x / 1.15x / 1.3x).
 - `F10` — пауза / продолжить. Это тумблер: повторное нажатие снимает паузу и сбрасывает очередь.
+- Хоткеи по умолчанию — `F8`/`F9`/`F10`; их можно переназначить в `settings.json` (`hotkeys`).
 - `Ctrl+C` в консоли — выход.
 - Выделение области: зажмите ЛКМ и протяните по зоне субтитров; `Esc` — отмена.
   После отмены `Enter` — попробовать снова, `q` — выход.
@@ -53,7 +55,8 @@ py -3.12 voice_sub.py
 ## Хоткеи и игры
 
 `F8`/`F9`/`F10` — глобальные хоткеи и могут конфликтовать с биндами игр; при конфликте
-переназначьте бинд в игре. Если игра запущена от администратора, а скрипт — нет,
+переназначьте хоткей в `settings.json` (`hotkeys`: `reset_voices`, `change_speed`,
+`toggle_pause`) или бинд в игре. Если игра запущена от администратора, а скрипт — нет,
 хоткеи не сработают (ограничение UAC). В онлайн-играх с античитом использование
 внешних скриптов/хоткеев может нарушать правила — на ваш риск.
 
@@ -65,8 +68,9 @@ py -3.12 voice_sub.py
 
 `settings.json` (рядом со скриптом, необязателен; путь можно задать через `GVR_SETTINGS_FILE`)
 позволяет переопределить настройки: `fixed_voices`, `male_presets`, `female_presets`,
-`narrator_preset`, `ignore_labels`, `action_pattern`, `hotkeys` (F8/F9/F10),
-`torch_threads` (0 — авто), `max_simultaneous_voices`, `confirm_frames`,
+`narrator_preset`, `ignore_labels`, `action_pattern`, `hotkeys` (`reset_voices`,
+`change_speed`, `toggle_pause`), `torch_threads` (0 — авто),
+`max_simultaneous_voices`, `confirm_frames`,
 `fade_out_sec`, `speed_multipliers`. В секции `profiles` можно описать профиль под
 конкретную игру и выбрать его через `GVR_PROFILE=<имя>`.
 
@@ -81,7 +85,7 @@ py -3.12 voice_sub.py
 ## Тесты и CI
 
 ```powershell
-py -3.12 -m pip install pytest ruff mypy numpy Pillow
+py -3.12 -m pip install -r requirements.txt ruff mypy
 py -3.12 -m pytest -q
 py -3.12 -m ruff check gvr tests
 py -3.12 -m mypy
