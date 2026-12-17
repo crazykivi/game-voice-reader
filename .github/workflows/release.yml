@@ -1,0 +1,74 @@
+name: Release build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller ruff mypy
+
+      - name: Test and lint
+        run: |
+          python -m compileall -q gvr tests voice_sub.py scripts
+          python -m ruff check gvr tests scripts
+          python -m mypy
+          python -m pytest -q
+        env:
+          PYTHONPATH: .
+
+      - name: Cache Silero offline model
+        uses: actions/cache@v4
+        with:
+          path: models/silero
+          key: silero-${{ hashFiles('gvr/config.py') }}
+
+      - name: Prepare Silero offline model
+        run: python scripts/fetch_silero.py
+
+      - name: Build exe
+        run: python -m PyInstaller --clean --noconfirm game_voice_reader.spec
+
+      - name: Smoke check exe
+        run: dist\GameVoiceReader\GameVoiceReader.exe --check
+
+      - name: Make zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\GameVoiceReader\* -DestinationPath "game-voice-reader-${{ github.ref_name }}-win64.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-voice-reader-win64
+          path: game-voice-reader-*-win64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "game-voice-reader-$tag-win64.zip"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber
+          } else {
+            gh release create $tag $zip --title $tag --generate-notes --prerelease
+          }
