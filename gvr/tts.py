@@ -9,6 +9,7 @@ import hashlib
 import html
 import logging
 import os
+import sys
 import threading
 import time
 
@@ -20,6 +21,7 @@ logger = logging.getLogger("gvr")
 SAMPLE_RATE = config.SAMPLE_RATE
 
 MODEL_DIR = os.path.join(config.ROOT_DIR, "models", "silero")
+BUNDLED_MODEL_DIR = os.path.join(getattr(sys, "_MEIPASS", config.ROOT_DIR), "models", "silero")
 REQUIRED_MODEL_FILES = (
     "hubconf.py",
     "models.yml",
@@ -83,10 +85,28 @@ def verify_sha256sums(model_root: str, manifest_name: str = CHECKSUMS_FILE) -> b
     return True
 
 
+def model_candidates() -> list[str]:
+    """Кандидаты для offline-комплекта: GVR_SILERO_DIR → рядом с exe/скриптом → bundled (_internal)."""
+    candidates: list[str] = []
+    env_dir = os.environ.get("GVR_SILERO_DIR", "").strip()
+    for directory in (env_dir, MODEL_DIR, BUNDLED_MODEL_DIR):
+        if directory and directory not in candidates:
+            candidates.append(directory)
+    return candidates
+
+
+def find_model_dir() -> str | None:
+    """Возвращает первый готовый offline-комплект Silero."""
+    for directory in model_candidates():
+        if local_model_ready(directory):
+            return directory
+    return None
+
+
 def load_silero_model(torch):
     """Загружает Silero TTS: из offline-комплекта models/silero, иначе из torch.hub."""
-    local_dir = os.environ.get("GVR_SILERO_DIR", "").strip() or MODEL_DIR
-    if local_model_ready(local_dir):
+    local_dir = find_model_dir()
+    if local_dir is not None:
         verify_sha256sums(local_dir)
         logger.info("[TTS] Загрузка локальной модели Silero (%s)...", local_dir)
         model_obj, _ = torch.hub.load(

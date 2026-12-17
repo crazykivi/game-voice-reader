@@ -6,11 +6,44 @@ config, voices, parser, ocr, capture, state, audio, tts, main.
 from __future__ import annotations
 
 import asyncio
+import importlib
+import sys
 
+from gvr import tts
 from gvr.main import main
+
+CHECK_MODULES = (
+    "tkinter",
+    "PIL",
+    "numpy",
+    "mss",
+    "winocr",
+    "winrt",
+    "keyboard",
+    "sounddevice",
+    "torch",
+)
+
+
+def self_check() -> int:
+    """Проверяет, что зависимости и offline-модель (если есть) загружаются."""
+    for name in CHECK_MODULES:
+        importlib.import_module(name)
+    model_dir = tts.find_model_dir()
+    if model_dir is not None:
+        import torch
+
+        tts.verify_sha256sums(model_dir)
+        model = tts.load_silero_model(torch)
+        print(f"OK: зависимости и модель Silero загружены ({type(model).__name__})")
+    else:
+        print("OK: зависимости загружены (модель Silero будет скачана при запуске)")
+    return 0
 
 
 def run() -> None:
+    if "--check" in sys.argv[1:]:
+        raise SystemExit(self_check())
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
