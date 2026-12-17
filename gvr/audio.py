@@ -14,7 +14,10 @@ class AudioMixer:
         import numpy as np
         import sounddevice as sd
 
+        from .state import is_paused
+
         self._np = np
+        self._is_paused = is_paused
         self.sample_rate = sample_rate
         if max_voices is None:
             max_voices = int(config.get_settings().get("max_simultaneous_voices", 1))
@@ -33,12 +36,11 @@ class AudioMixer:
 
     def _callback(self, outdata, frames, time_info, status):
         np = self._np
-        from .state import is_paused
 
         outdata.fill(0)
         if status:
             logger.warning("[AUDIO] %s", status)
-        if is_paused():
+        if self._is_paused():
             with self.lock:
                 self.active_tracks.clear()
             return
@@ -70,8 +72,10 @@ class AudioMixer:
 
                 track["pos"] += chunk_len
 
-            # Мягкий лимитер (tanh), чтобы звук не хрипел при наложении голосов
-            np.tanh(outdata, out=outdata)
+            # Мягкий лимитер (tanh) только если есть реальный пик/наложение,
+            # чтобы не искажать одиночную дорожку без нужды
+            if outdata.max() > 1.0 or outdata.min() < -1.0:
+                np.tanh(outdata, out=outdata)
 
             # Убираем завершённые и доигравшие fade-out треки (in-place, без аллокаций)
             for i in range(len(self.active_tracks) - 1, -1, -1):
