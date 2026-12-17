@@ -39,7 +39,10 @@ def self_check() -> int:
 
         tts.verify_sha256sums(model_dir)
         model = tts.load_silero_model(torch)
-        print(f"OK: зависимости и модель Silero загружены ({type(model).__name__})")
+        # Пробный синтез: проверяем не только импорты/загрузку, но и сам TTS
+        with torch.inference_mode():
+            model.apply_tts(text="Тест.", speaker="eugene", sample_rate=tts.SAMPLE_RATE)
+        print(f"OK: зависимости и модель Silero загружены, синтез работает ({type(model).__name__})")
     else:
         print("OK: зависимости загружены (модель Silero будет скачана при запуске)")
     return 0
