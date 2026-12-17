@@ -103,14 +103,106 @@ def find_model_dir() -> str | None:
     return None
 
 
+def _windows_short_path(path: str) -> str | None:
+    """Короткое 8.3-имя пути Windows (ASCII), если оно включено на томе."""
+    try:
+        import ctypes
+
+        buf = ctypes.create_unicode_buffer(32768)
+        length = ctypes.windll.kernel32.GetShortPathNameW(path, buf, len(buf))
+        if 0 < length < len(buf):
+            return buf.value
+    except Exception:
+        pass
+    return None
+
+
+def _ascii_temp_bases() -> tuple[str, ...]:
+    import tempfile
+
+    return (
+        tempfile.gettempdir(),
+        os.environ.get("PUBLIC", ""),
+        os.environ.get("PROGRAMDATA", ""),
+    )
+
+
+def _copy_to_ascii_temp(model_root: str) -> str | None:
+    """Копирует комплект во временный ASCII-каталог (запасной путь, если нет 8.3-имён)."""
+    import atexit
+    import shutil
+    import tempfile
+
+    for base in _ascii_temp_bases():
+        if not base or not base.isascii() or not os.path.isdir(base):
+            continue
+        try:
+            tmp_dir = tempfile.mkdtemp(prefix="gvr-silero-", dir=base)
+            dest = os.path.join(tmp_dir, "silero")
+            shutil.copytree(
+                model_root,
+                dest,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+            )
+            atexit.register(shutil.rmtree, tmp_dir, ignore_errors=True)
+            return dest
+        except OSError:
+            continue
+    return None
+
+
+def ascii_model_dir(model_root: str) -> str:
+    """Возвращает ASCII-путь к offline-комплекту.
+
+    torch.package.PackageImporter на Windows открывает .pt через fopen и не находит
+    файл по пути с не-ASCII символами (например, кириллица в имени пользователя).
+    Сначала пробуем короткое 8.3-имя, иначе копируем комплект во временный каталог.
+    """
+    if os.name != "nt" or model_root.isascii():
+        return model_root
+    short = _windows_short_path(model_root)
+    if short and short.isascii() and os.path.isdir(short):
+        return short
+    copied = _copy_to_ascii_temp(model_root)
+    if copied is not None:
+        logger.info("[TTS] Модель скопирована в ASCII-путь для загрузки: %s", copied)
+        return copied
+    return model_root
+
+
+def ascii_hub_dir(torch) -> str | None:
+    """ASCII-каталог кэша torch.hub, если стандартный путь содержит не-ASCII символы."""
+    hub_dir = torch.hub.get_dir()
+    if os.name != "nt" or hub_dir.isascii():
+        return None
+    try:
+        os.makedirs(hub_dir, exist_ok=True)
+    except OSError:
+        pass
+    short = _windows_short_path(hub_dir)
+    if short and short.isascii() and os.path.isdir(short):
+        return short
+    for base in _ascii_temp_bases():
+        if not base or not base.isascii() or not os.path.isdir(base):
+            continue
+        try:
+            dest = os.path.join(base, "gvr-torch-hub")
+            os.makedirs(dest, exist_ok=True)
+            return dest
+        except OSError:
+            continue
+    return None
+
+
 def load_silero_model(torch):
     """Загружает Silero TTS: из offline-комплекта models/silero, иначе из torch.hub."""
     local_dir = find_model_dir()
     if local_dir is not None:
         verify_sha256sums(local_dir)
+        load_dir = ascii_model_dir(local_dir)
         logger.info("[TTS] Загрузка локальной модели Silero (%s)...", local_dir)
         model_obj, _ = torch.hub.load(
-            local_dir,
+            load_dir,
             model='silero_tts',
             language='ru',
             speaker='v5_6_ru',
@@ -118,6 +210,10 @@ def load_silero_model(torch):
         )
         return model_obj
     logger.info("[TTS] Загрузка модели Silero (%s)...", config.SILERO_REPO)
+    hub_dir = ascii_hub_dir(torch)
+    if hub_dir is not None:
+        logger.info("[TTS] Кэш torch.hub перенесён в ASCII-путь: %s", hub_dir)
+        torch.hub.set_dir(hub_dir)
     try:
         model_obj, _ = torch.hub.load(
             repo_or_dir=config.SILERO_REPO,
