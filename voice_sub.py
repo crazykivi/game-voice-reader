@@ -12,6 +12,10 @@ import sys
 from gvr import tts
 from gvr.main import main
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 CHECK_MODULES = (
     "tkinter",
     "PIL",
