@@ -1,6 +1,7 @@
 """Тесты конфигурации: корень проекта в обычном и frozen-режиме."""
 from __future__ import annotations
 
+import json
 import os
 import sys
 
@@ -30,3 +31,38 @@ def test_silero_repo_is_pinned_to_commit():
     assert repo.startswith("snakers4/silero-models:")
     ref = repo.split(":", 1)[1]
     assert len(ref) == 40 and all(c in "0123456789abcdef" for c in ref)
+
+
+def test_settings_validate_fixed_voices(tmp_path):
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(
+        json.dumps(
+            {
+                "fixed_voices": {
+                    "Люсия": {"speaker": "aidar", "pitch": "low", "rate": "100%"},
+                    "Плохой": {"speaker": "eugene", "pitch": "medium", "rate": "999%"},
+                    "Ещё": {"speaker": "eugene", "pitch": "weird", "rate": "120%"},
+                    "НеWord": "not a dict",
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    settings = config.load_settings(path=str(settings_file))
+    assert settings["fixed_voices"] == {
+        "люсия": {"speaker": "aidar", "pitch": "low", "rate": "100%"}
+    }
+
+
+def test_settings_all_invalid_fixed_voices_keep_defaults(tmp_path):
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(
+        json.dumps(
+            {"fixed_voices": {"люсия": {"speaker": "eugene", "pitch": "medium", "rate": "10%"}}},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    settings = config.load_settings(path=str(settings_file))
+    assert settings["fixed_voices"] == config.DEFAULT_FIXED_VOICES
