@@ -5,6 +5,7 @@ mss>=10,<11
 sounddevice>=0.4.7,<1
 keyboard>=0.13.5,<1
 winocr>=0.0.10,<1
+omegaconf>=2.3,<3
 
 # PyTorch: на Windows обычный `pip install torch` ставит CPU-колесо.
 # Для CUDA установите отдельно из официального индекса, например:

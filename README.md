@@ -40,6 +40,27 @@ py -3.12 voice_sub.py
 Модель Silero скачается при первом запуске через `torch.hub` (нужен интернет);
 без интернета можно использовать offline-комплект (см. ниже).
 
+## Готовая сборка (.exe)
+
+В релизах на GitHub прикладывается архив `game-voice-reader-<тег>-win64.zip`.
+Распакуйте его и запустите `GameVoiceReader.exe` — Python и зависимости внутри.
+
+- Сборка **только для Windows** (OCR завязан на системный Windows OCR).
+- Это **CPU-сборка**: для GPU-режима запускайте из исходников с CUDA-версией torch (см. «Требования»).
+- Русский пакет OCR всё равно должен быть установлен в Windows (см. «Требования»).
+- Модель Silero включена в архив (offline-комплект в `models/silero`), интернет при первом запуске не нужен.
+- `area.json`, `voices.json`, `settings.json` создаются рядом с `GameVoiceReader.exe`.
+- `GameVoiceReader.exe --check` проверяет, что зависимости из сборки загружаются.
+
+Сборка локально (из корня проекта):
+```powershell
+py -3.12 -m pip install -r requirements.txt pyinstaller
+py -3.12 scripts/fetch_silero.py
+py -3.12 -m PyInstaller --clean --noconfirm game_voice_reader.spec
+```
+Готовый каталог — `dist/GameVoiceReader/`. Автосборка — `.github/workflows/release.yml`
+(по тегу `v*` или вручную через `workflow_dispatch`).
+
 ## Управление
 
 - `F8` — сбросить назначенные голоса массовки.

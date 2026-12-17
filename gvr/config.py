@@ -10,11 +10,27 @@ import copy
 import json
 import logging
 import os
+import sys
 from typing import Any
 
 logger = logging.getLogger("gvr.config")
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+def resolve_root_dir(frozen: bool | None = None, executable: str | None = None) -> str:
+    """Каталог для area.json/voices.json/settings.json/models.
+
+    В обычном запуске — корень проекта рядом с voice_sub.py, а в frozen-сборке
+    PyInstaller — каталог рядом с .exe, чтобы настройки не терялись во временной папке.
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if frozen:
+        exe = executable if executable is not None else sys.executable
+        return os.path.dirname(os.path.abspath(exe))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+ROOT_DIR = resolve_root_dir()
 AREA_FILE = os.path.join(ROOT_DIR, "area.json")
 VOICES_FILE = os.path.join(ROOT_DIR, "voices.json")
 SETTINGS_FILE = os.path.join(ROOT_DIR, "settings.json")
@@ -118,8 +134,8 @@ TEXT_QUEUE_MAXSIZE = 6
 AUDIO_QUEUE_MAXSIZE = 3
 HISTORY_MAXLEN = 100
 
-# Фиксированный ref вместо плавающего master
-SILERO_REPO = "snakers4/silero-models:v4.0"
+# Фиксированный коммит вместо плавающего master (тега v4.0 в репозитории нет)
+SILERO_REPO = "snakers4/silero-models:e382298387332f2bf461fe6eadfde99104611b0c"
 
 _settings: dict[str, Any] | None = None
 
