@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: models/silero
-          key: silero-${{ hashFiles('gvr/config.py') }}
+          key: silero-${{ hashFiles('gvr/config.py', 'scripts/fetch_silero.py') }}
 
       - name: Prepare Silero offline model
         run: python scripts/fetch_silero.py

@@ -166,9 +166,17 @@ def atomic_write_json(path: str, data) -> None:
 def _apply_overrides(settings: dict[str, Any], data: dict[str, Any]) -> None:
     fixed = data.get("fixed_voices")
     if isinstance(fixed, dict):
-        settings["fixed_voices"] = {
-            str(k).lower(): dict(v) for k, v in fixed.items() if isinstance(v, dict)
-        }
+        # Локальный импорт: voices импортирует config на уровне модуля
+        from . import voices
+
+        valid_fixed: dict[str, dict[str, Any]] = {}
+        for name, preset in fixed.items():
+            if isinstance(preset, dict) and voices._is_valid_preset(preset):
+                valid_fixed[str(name).lower()] = dict(preset)
+            else:
+                logger.warning("[CONFIG] Пропущен невалидный fixed_voices['%s']: %r", name, preset)
+        if valid_fixed:
+            settings["fixed_voices"] = valid_fixed
     for key in ("male_presets", "female_presets"):
         presets = data.get(key)
         if isinstance(presets, list):
