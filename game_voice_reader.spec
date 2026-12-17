@@ -24,7 +24,7 @@ hiddenimports = collect_submodules("mss") + [
 ]
 
 datas = []
-for name in ("README.md", os.path.join("docs", "THIRD-PARTY-NOTICES.md")):
+for name in ("LICENSE", "README.md", os.path.join("docs", "THIRD-PARTY-NOTICES.md")):
     path = os.path.join(project_root, name)
     if os.path.isfile(path):
         datas.append((path, "."))
