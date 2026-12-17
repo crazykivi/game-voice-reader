@@ -1,0 +1,15 @@
+# Runtime
+numpy>=1.26,<3
+Pillow>=10,<12
+mss>=10,<11
+sounddevice>=0.4.7,<1
+keyboard>=0.13.5,<1
+winocr>=0.0.10,<1
+
+# PyTorch: на Windows обычный `pip install torch` ставит CPU-колесо.
+# Для CUDA установите отдельно из официального индекса, например:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+torch>=2.2,<3
+
+# Dev / tests
+pytest>=8,<9
