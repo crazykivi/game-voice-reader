@@ -35,6 +35,41 @@ def test_similar_long_phrases():
     assert not parser.norms_similar("он", "телефон")
 
 
+def test_ocr_variants_from_log_are_deduplicated():
+    pairs = [
+        (
+            "Выглядишь супер. Садись давай!",
+            "Выглядишь стер. Садись давай! машину.",
+        ),
+        (
+            "Ты прям зажег, Джей! Черт, кто бы мог подумать?",
+            "Ты прям зажег, мог подумать?",
+        ),
+        (
+            "Стремное местечко, да?",
+            "Стремное местечко, Встретьтесь с вики.",
+        ),
+        (
+            "Угу. Может, потом устроишь мне приватное шоу?",
+            "Угу. Может, потом устроишь мне приватное шоу? дост ЗАЩУ ТРЕЮ ЦЕНА стои",
+        ),
+        (
+            "да? А сколько заплатишь?",
+            "да? А сколько заплатишь? досг ЗАЩУ ТРЕЮ ЦЕНА Я этим бесплатно не занимаюсь.",
+        ),
+    ]
+    for original, variant in pairs:
+        history = deque([parser.normalize_text(original)])
+        assert parser.is_already_spoken(variant, history), (original, variant)
+        history = deque([parser.normalize_text(variant)])
+        assert parser.is_already_spoken(original, history), (original, variant)
+
+
+def test_extra_word_negation_is_not_deduplicated():
+    history = deque([parser.normalize_text("Я тебя люблю")])
+    assert not parser.is_already_spoken("Я тебя не люблю", history)
+
+
 def test_typewriter_prefix_does_not_confirm_full_phrase():
     # Недописанный typewriter-префикс не должен совпадать с полной фразой
     prefix = "привет это длин"
