@@ -70,3 +70,15 @@ def test_unknown_character_assigned_and_reused():
     second = voices.get_voice_for_character("Стражник", save=False)
     assert first == second
     assert "стражник" in voices.assigned_voices
+
+
+def test_viki_is_female_and_ocr_variant_gets_same_voice():
+    viki = voices.get_voice_for_character("Вики", save=False)
+    assert viki in config.DEFAULT_SETTINGS["female_presets"]
+    ocr_variant = voices.get_voice_for_character("ики", save=False)
+    assert ocr_variant == viki
+
+
+def test_ocr_variant_of_fixed_voice_reuses_fixed_preset():
+    assert voices.get_voice_for_character("Джеисон", save=False) == voices.get_voice_for_character("Джейсон", save=False)
+    assert voices.get_voice_for_character("Лусия", save=False) == voices.get_voice_for_character("Люсия", save=False)

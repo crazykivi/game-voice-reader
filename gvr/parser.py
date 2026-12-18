@@ -31,33 +31,52 @@ def is_already_spoken(phrase: str, history: deque, threshold: float = 0.90, exac
         return True
 
     for old_norm in history:
-        # Дёшево отсеиваем заведомо разные фразы до дорогого SequenceMatcher
-        if abs(len(norm_new) - len(old_norm)) > 8:
-            continue
-        if norm_new == old_norm:
-            return True
-        # Подстроку учитываем только для достаточно длинных фраз, иначе короткое
-        # «он»/«нет»/«да» глушит новую фразу («телефон»/«интернет»/«передача»)
-        if len(norm_new) >= 6 and norm_new in old_norm:
-            return True
-        if len(old_norm) >= 6 and old_norm in norm_new:
-            return True
-        if difflib.SequenceMatcher(None, norm_new, old_norm).ratio() >= threshold:
+        if norms_similar(norm_new, old_norm, threshold=threshold):
             return True
     return False
 
 
-def norms_similar(a: str, b: str) -> bool:
+def _word_coverage(short: str, long: str) -> float:
+    """Доля символов слов short, которые целиком встречаются в long."""
+    short_words = short.split()
+    if not short_words:
+        return 0.0
+    long_words = set(long.split())
+    total = sum(len(w) for w in short_words)
+    if total == 0:
+        return 0.0
+    matched = sum(len(w) for w in short_words if w in long_words)
+    return matched / total
+
+
+def norms_similar(a: str, b: str, threshold: float = 0.86) -> bool:
     if a == b:
         return True
-    if len(a) >= 6 and len(b) >= 6 and abs(len(a) - len(b)) <= 8:
-        if a in b or b in a:
-            return True
+    if not a or not b:
+        return False
     if min(len(a), len(b)) < 4:
         return False
-    if abs(len(a) - len(b)) > 8:
+
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    # Подстроку учитываем только для достаточно длинных фраз, иначе короткое
+    # «он»/«нет»/«да» глушит новую фразу («телефон»/«интернет»/«передача»)
+    if len(shorter) >= 6 and shorter in longer:
+        return True
+
+    # OCR-варианты одной реплики часто теряют/добавляют слова или подменяют
+    # символы: если короткая фраза почти целиком состоит из слов длинной
+    # и в длинной есть хотя бы два лишних слова (OCR-мусор/соседняя строка),
+    # это та же реплика. Одно лишнее слово («не») — уже другая фраза.
+    if len(shorter) >= 10 and _word_coverage(shorter, longer) >= 0.8:
+        long_words = set(longer.split())
+        short_words = set(shorter.split())
+        extra = sum(1 for w in long_words if w not in short_words)
+        if extra >= 2:
+            return True
+
+    if abs(len(a) - len(b)) > max(8, len(shorter)):
         return False
-    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.92
+    return difflib.SequenceMatcher(None, a, b).ratio() >= threshold
 
 
 # Обратная совместимость с прежними приватными именами
@@ -119,6 +138,30 @@ def looks_like_character_name(s: str, ignore_labels=None) -> bool:
 
 
 _looks_like_character_name = looks_like_character_name
+
+
+def looks_like_noise_line(line: str) -> bool:
+    """Отсеивает UI/статусные строки и OCR-мусор вроде «ЗАЩУ ТРЕЮ ЦЕНА»."""
+    st = line.strip()
+    if not st:
+        return True
+    # Статус-бар проводника/системные сообщения («4 Выбран 1 элемент: 41,1 МБ»)
+    if re.search(r'\b\d+[,.]\d+\s*(?:КБ|МБ|ГБ|ТБ|байт)\b', st, re.IGNORECASE):
+        return True
+    if re.search(r'\b(?:выбран[оа]?|выделен[оа]?)\s+\d+\s+(?:элемент|объект|файл)', st, re.IGNORECASE):
+        return True
+    if re.search(r'\b(?:элемент(?:ов|а)?|файл(?:ов|а)?)\s*[:.]\s*\d', st, re.IGNORECASE):
+        return True
+    # Несколько слов КАПСОМ при малом количестве остальных букв — типичный
+    # OCR-шум с фона/текстуры, а не реплика диалога.
+    words = re.findall(r'[A-Za-zА-Яа-яЁё]+', st)
+    if len(words) >= 2:
+        letters = sum(len(w) for w in words)
+        caps_words = [w for w in words if len(w) >= 2 and w.isupper()]
+        caps_letters = sum(len(w) for w in caps_words)
+        if len(caps_words) >= 2 and letters and caps_letters / letters >= 0.5:
+            return True
+    return False
 
 
 def is_action_line(line: str, action_re: re.Pattern | None = None) -> bool:
@@ -187,6 +230,10 @@ def parse_subtitles(lines: Iterable, ignore_labels=None, action_re: re.Pattern |
             current_text = []
             continue
 
+        # OCR-мусор и статусные строки игнорируем, не приклеивая к реплике
+        if looks_like_noise_line(line):
+            continue
+
         if line.strip(' .!?…').lower() in labels:
             if current_char and current_text:
                 flush()
@@ -232,13 +279,16 @@ def parse_subtitles(lines: Iterable, ignore_labels=None, action_re: re.Pattern |
             current_text = [line]
             continue
 
-        # Строка без имени: решаем, продолжение реплики это или описание действия
-        prev = current_text[-1]
-        prev_finished = prev.endswith(TERMINAL_PUNCT)
-        starts_lower = line[0].islower()
-        if not prev_finished or starts_lower:
-            current_text.append(line)
-        # Иначе это отдельная инструкция/действие после законченной фразы — пропускаем
+        # Строка без имени — продолжение реплики, даже если предыдущая строка
+        # закончилась точкой/!/? (вторая строка диалога). Но строчный
+        # фрагмент без пунктуации после законченной фразы — почти наверняка
+        # OCR-шум с фона, а не вторая строка.
+        prev_finished = current_text[-1].rstrip().endswith(TERMINAL_PUNCT)
+        starts_upper = line[:1].isupper()
+        ends_punct = line.rstrip().endswith(TERMINAL_PUNCT + (',', ';', ':', '—', '-'))
+        if prev_finished and not (starts_upper or ends_punct):
+            continue
+        current_text.append(line)
 
     flush()
     return utterances

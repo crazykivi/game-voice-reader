@@ -24,6 +24,7 @@ spoken_history: deque[str] = deque(maxlen=HISTORY_MAXLEN)
 spoken_exact: set[str] = set()
 
 TEXT_GONE_GRACE = config.TEXT_GONE_GRACE
+SPOKEN_ALIVE_TTL = config.SPOKEN_ALIVE_TTL
 VISIBLE_NORM_RETENTION = config.VISIBLE_NORM_RETENTION
 TEXT_QUEUE_MAXSIZE = config.TEXT_QUEUE_MAXSIZE
 AUDIO_QUEUE_MAXSIZE = config.AUDIO_QUEUE_MAXSIZE
@@ -33,6 +34,9 @@ ready_audio_queue: queue.Queue = queue.Queue(maxsize=AUDIO_QUEUE_MAXSIZE)
 
 visibility_lock = threading.Lock()
 visible_last_seen: dict[str, float] = {}
+# Последняя подтверждённая реплика остаётся живой для TTS до вытеснения следующей
+current_spoken_norm: str | None = None
+current_spoken_at = 0.0
 
 
 def is_paused() -> bool:
@@ -51,6 +55,7 @@ def get_state() -> tuple[bool, int]:
 
 def record_spoken(norm: str) -> None:
     """Добавляет фразу в единое окно истории (deque + exact-множество)."""
+    global current_spoken_norm, current_spoken_at
     evicted = None
     if len(spoken_history) >= HISTORY_MAXLEN:
         evicted = spoken_history.popleft()
@@ -58,6 +63,9 @@ def record_spoken(norm: str) -> None:
     spoken_exact.add(norm)
     if evicted is not None and evicted not in spoken_history:
         spoken_exact.discard(evicted)
+    with visibility_lock:
+        current_spoken_norm = norm
+        current_spoken_at = time.monotonic()
 
 
 def speed_multipliers() -> list[float]:
@@ -98,16 +106,11 @@ def update_visible_norms(norms) -> None:
     with visibility_lock:
         for n in norms:
             visible_last_seen[n] = now
-            # Сохраняем жизнь уже начатой реплике, даже если OCR слегка исказил текст.
-            # Дешёвый префильтр отсеивает заведомо разные строки до SequenceMatcher.
+            # Сохраняем жизнь уже начатой реплике, даже если OCR слегка исказил
+            # текст или дописал мусор: сравниваем через norms_similar без
+            # жёсткого префильтра по длине/краям.
             for k in list(visible_last_seen):
-                if k == n:
-                    continue
-                if abs(len(k) - len(n)) > 8:
-                    continue
-                if not (k[:3] == n[:3] or k[-3:] == n[-3:] or n in k or k in n):
-                    continue
-                if parser.norms_similar(n, k):
+                if k != n and parser.norms_similar(n, k):
                     visible_last_seen[k] = now
         cutoff = now - VISIBLE_NORM_RETENTION
         stale = [k for k, ts in visible_last_seen.items() if ts < cutoff]
@@ -118,9 +121,25 @@ def update_visible_norms(norms) -> None:
 def is_norm_alive(norm: str) -> bool:
     if not norm:
         return False
+    now = time.monotonic()
     with visibility_lock:
-        ts = visible_last_seen.get(norm)
-    return ts is not None and (time.monotonic() - ts) <= TEXT_GONE_GRACE
+        items = list(visible_last_seen.items())
+        current = current_spoken_norm
+        current_at = current_spoken_at
+    for k, ts in items:
+        if now - ts > TEXT_GONE_GRACE:
+            continue
+        if k == norm or parser.norms_similar(norm, k):
+            return True
+    # Подтверждённая реплика не должна пропадать из-за кратковременного
+    # пропадания текста с экрана; она живёт, пока её не вытеснит следующая.
+    if (
+        current
+        and now - current_at <= SPOKEN_ALIVE_TTL
+        and (current == norm or parser.norms_similar(norm, current))
+    ):
+        return True
+    return False
 
 
 def expire_missing_norms(visible_norms, min_age: float = 0.2) -> None:
@@ -148,7 +167,7 @@ def toggle_pause() -> None:
     """F10: тумблер паузы со сбросом эпохи, очередей и окна видимости."""
     from . import tts  # локальный импорт: tts зависит от state, а не наоборот
 
-    global audio_epoch
+    global audio_epoch, current_spoken_norm
     with state_lock:
         if pause_event.is_set():
             pause_event.clear()
@@ -159,4 +178,5 @@ def toggle_pause() -> None:
     tts.clear_all_queues()
     with visibility_lock:
         visible_last_seen.clear()
+        current_spoken_norm = None
     logger.info("[Пауза]" if now_paused else "[Продолжаю чтение]")

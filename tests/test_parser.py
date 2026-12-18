@@ -63,6 +63,44 @@ def test_multiline_continuation():
     assert parsed == [("Люсия", "Это длинная реплика, которая продолжается.")]
 
 
+def test_second_line_after_terminal_punctuation():
+    # Регресс: вторая строка диалога терялась, если первая кончалась .!?
+    for punct in (".", "!", "?"):
+        parsed = parser.parse_subtitles(lines(
+            f"Люсия: Выглядишь супер{punct}",
+            "Садись давай!",
+        ))
+        assert parsed == [("Люсия", f"Выглядишь супер{punct} Садись давай!")], punct
+
+
+def test_ocr_noise_lines_are_not_appended():
+    # Регресс: шум с фона («дост ЗАЩУ ТРЕЮ ЦЕНА стои», «сосг прос»)
+    # не должен приклеиваться ко второй строке и озвучиваться.
+    parsed = parser.parse_subtitles(lines(
+        "Люсия: Угу. Может, потом устроишь мне приватное шоу?",
+        "дост ЗАЩУ ТРЕЮ ЦЕНА стои",
+        "сосг прос",
+    ))
+    assert parsed == [("Люсия", "Угу. Может, потом устроишь мне приватное шоу?")]
+
+
+def test_explorer_status_line_is_ignored():
+    parsed = parser.parse_subtitles(lines(
+        "Джейсон: Мы на месте.",
+        "4 Выбран 1 элемент: 41,1 МБ",
+    ))
+    assert parsed == [("Джейсон", "Мы на месте.")]
+
+
+def test_track_hud_label_is_ignored():
+    # Регресс: OCR-шум «ТРЕК: ЦЕНА стои» не должен становиться репликой
+    parsed = parser.parse_subtitles(lines(
+        "Люсия: Ладно, подумаю.",
+        "ТРЕК: ЦЕНА стои",
+    ))
+    assert parsed == [("Люсия", "Ладно, подумаю.")]
+
+
 def test_is_action_line_variants():
     assert parser.is_action_line("[E] Открыть")
     assert parser.is_action_line("(вздыхает)")
