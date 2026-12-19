@@ -32,6 +32,7 @@ CHECKSUMS_FILE = "SHA256SUMS"
 model = None
 device = None
 mixer: AudioMixer | None = None
+supported_letters: frozenset[str] = frozenset()
 
 
 def parse_sha256sums(text: str) -> dict[str, str]:
@@ -230,9 +231,29 @@ def load_silero_model(torch):
     return model_obj
 
 
+def sanitize_phrase(text: str, supported_letters: frozenset[str]) -> str:
+    """Готовит реплику к SSML-синтезу Silero.
+
+    Буквы вне алфавита модели (латиница и т.п.) заменяет пробелом: SSML-путь
+    модели на них падает («Failed to parse SSML: 'NoneType' object has no
+    attribute 'keys'» — convert_to_orig обращается к ext_alph=None). Звёздочки
+    отбрасывает: это разметка эмфазы, а не текст реплики. Прочие неподдерживаемые
+    символы (цифры, скобки) модель отбрасывает сама, их сохраняем.
+    """
+    out: list[str] = []
+    for ch in text:
+        if ch == "*":
+            continue
+        if ch.isalpha() and ch.lower() not in supported_letters:
+            out.append(" ")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def init_runtime() -> None:
     """Загружает голоса, модель Silero и запускает аудио-поток."""
-    global model, device, mixer
+    global model, device, mixer, supported_letters
     voices.load_voices()
     import torch
 
@@ -242,6 +263,7 @@ def init_runtime() -> None:
     logger.info("[TTS] Устройство: %s, потоков torch: %d", device, threads)
     model = load_silero_model(torch)
     model.to(device)
+    supported_letters = frozenset(ch for ch in model.symbols if ch.isalpha())
     # Прогрев, чтобы первая реплика не ждала инициализации модели
     with torch.inference_mode():
         model.apply_tts(text="Тест.", speaker="eugene", sample_rate=SAMPLE_RATE)
@@ -266,6 +288,10 @@ def synthesis_worker() -> None:
 
             phrase = phrase.strip()
             if len(phrase) < 2:
+                continue
+
+            phrase = sanitize_phrase(phrase, supported_letters)
+            if len(phrase.strip()) < 2:
                 continue
 
             try:

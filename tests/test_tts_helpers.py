@@ -7,6 +7,26 @@ import pytest
 
 from gvr import tts
 
+SUPPORTED = frozenset("абвгдежзийклмнопрстуфхцчшщъыьэюяё")
+
+
+def test_sanitize_phrase_drops_foreign_letters():
+    # Регресс: латиница в SSML-пути модели вызывала крах
+    # «Failed to parse SSML: 'NoneType' object has no attribute 'keys'».
+    result = tts.sanitize_phrase("полиция, HRP", SUPPORTED)
+    assert "HRP" not in result
+    assert result.startswith("полиция, ")
+    assert tts.sanitize_phrase("VIP", SUPPORTED).strip() == ""
+
+
+def test_sanitize_phrase_keeps_supported_text():
+    assert tts.sanitize_phrase("Привет, как дела? (1/2)", SUPPORTED) == "Привет, как дела? (1/2)"
+
+
+def test_sanitize_phrase_strips_stars():
+    # Звёздочки — разметка эмфазы Silero, а не текст реплики
+    assert tts.sanitize_phrase("ж*ир*ное", SUPPORTED) == "жирное"
+
 
 def test_parse_sha256sums():
     digest = "a" * 64
