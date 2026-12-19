@@ -120,19 +120,28 @@ def looks_like_character_name(s: str, ignore_labels=None) -> bool:
     low = s.lower()
     if low in labels or low in config.NON_NAME_WORDS:
         return False
-    # В имени не должно быть знаков конца предложения и скобок
-    if any(ch in s for ch in '.,!?…:;«»"\'()[]{}'):
+    # В имени не должно быть знаков конца предложения и скобок. Апостроф
+    # разрешён («Дре'куан Прист», O'Connor) — слова проверяются ниже.
+    if any(ch in s for ch in '.,!?…:;«»"()[]{}'):
         return False
     words = s.split()
     if not words or len(words) > 4:
         return False
+    # Первое слово — с заглавной буквы, цифры или скобки; местоимения/союзы
+    # («Если вы хотите:») и HUD-метки («Цель задания:») именем быть не могут
+    first = words[0]
+    if not (first[0].isupper() or first[0].isdigit() or first[0] in '[-('):
+        return False
+    if first.lower() in config.NON_NAME_WORDS or first.lower() in labels:
+        return False
     for w in words:
         if not w:
             return False
-        # Каждое слово имени должно начинаться с заглавной буквы, цифры или скобки
-        if not (w[0].isupper() or w[0].isdigit() or w[0] in '[-('):
-            return False
+        # Слово имени: буквы, цифры, дефис, апостроф. Строчные буквы допустимы
+        # во втором слове и далее: «Местный житель», «Незнакомый человек»
         if re.fullmatch(r"[A-Za-zА-Яа-яЁё0-9\-'’]+", w) is None:
+            return False
+        if w.lower() in config.NON_NAME_WORDS:
             return False
     return True
 
@@ -261,7 +270,7 @@ def parse_subtitles(lines: Iterable, ignore_labels=None, action_re: re.Pattern |
             elif label_low not in labels and label_low not in config.NON_NAME_WORDS:
                 # OCR иногда теряет регистр у имени: принимаем однословную метку,
                 # если это "имя:" без реплики или говорящий ещё не определён.
-                if re.fullmatch(r"[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\-]{1,19}", label):
+                if re.fullmatch(r"[A-Za-zА-Яа-яЁё\-'’][A-Za-zА-Яа-яЁё\-'’]{1,19}", label):
                     if not rest or not current_char:
                         is_speaker = True
 

@@ -101,6 +101,30 @@ def test_track_hud_label_is_ignored():
     assert parsed == [("Люсия", "Ладно, подумаю.")]
 
 
+def test_character_name_with_apostrophe():
+    # Регресс: имя с апострофом («Дре'куан Прист») раньше отбрасывалось
+    # глобальной проверкой пунктуации и не озвучивалось.
+    assert parser.looks_like_character_name("Дре'куан Прист")
+    parsed = parser.parse_subtitles(lines("Дре'куан Прист: Здорово, молодежь!"))
+    assert parsed == [("Дре'куан Прист", "Здорово, молодежь!")]
+
+
+def test_generic_label_with_lowercase_second_word():
+    # Регресс: метки вида «Местный житель», «Незнакомый человек» требовали
+    # заглавную букву у каждого слова и не распознавались как говорящие.
+    assert parser.looks_like_character_name("Местный житель")
+    assert parser.looks_like_character_name("Незнакомый человек")
+    parsed = parser.parse_subtitles(lines("Местный житель: Чего надо?"))
+    assert parsed == [("Местный житель", "Чего надо?")]
+
+
+def test_label_words_are_not_service_words():
+    assert not parser.looks_like_character_name("Если вы хотите")
+    assert not parser.looks_like_character_name("Цель задания")
+    assert not parser.looks_like_character_name("Время суток")
+    assert not parser.looks_like_character_name("Место где")
+
+
 def test_is_action_line_variants():
     assert parser.is_action_line("[E] Открыть")
     assert parser.is_action_line("(вздыхает)")
